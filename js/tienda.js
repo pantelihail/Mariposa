@@ -429,7 +429,8 @@
   function renderHeader() {
     document.documentElement.setAttribute('data-palette', PALETTES[S().palette] ? S().palette : '');
     $('brand').textContent = S().name;
-    document.title = S().name + (S().place ? ' · ' + S().place : '') + ' · Catálogo';
+    // El título fijo del HTML ya está pensado para Google; solo se cambia si la tienda cambia de nombre.
+    if (S().name && S().name !== 'Mariposa') document.title = S().name + (S().place ? ' · ' + S().place : '') + ' · Catálogo';
     var note = 'Precios y existencias pueden cambiar sin previo aviso.';
     if (data && data.fetchedAt) note += ' Actualizado a las ' + hhmm(data.fetchedAt) + '.';
     $('note').textContent = note;
