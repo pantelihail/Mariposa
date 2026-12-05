@@ -109,6 +109,7 @@ body {
 }
 .wa-round .ico { width: 20px; height: 20px; }
 .wa-round[aria-expanded="true"] { background: var(--hero-ink); color: var(--hero-bg); }
+.wa-label { display: none; }
 .pop { color: var(--ink); }
 .pop-end { left: auto; right: 0; }
 .chev {
@@ -371,3 +372,60 @@ body.has-cart { padding-bottom: 84px; }
 .cart-clear { width: 100%; }
 .toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 80; max-width: min(92vw, 420px); padding: 10px 16px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: 0.86rem; text-align: center; }
 @media print { .cartbar, .sheet, .toast, .cart-ctl { display: none !important; } }
+
+/* ================= Computadora (pantallas de 900 px o más) =================
+   Lo de arriba es el diseño del teléfono; aquí solo se reacomoda para pantallas anchas. */
+@media (min-width: 900px) {
+  .wrap { padding-left: max(32px, env(safe-area-inset-left, 0px)); padding-right: max(32px, env(safe-area-inset-right, 0px)); }
+
+  /* Cabecera: arriba ubicación y WhatsApp; abajo, la marca a la izquierda y el buscador a la derecha. */
+  .head { border-radius: 0 0 40px 40px; }
+  .head .wrap {
+    max-width: 1120px; padding-block: 18px 56px;
+    display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; column-gap: 56px;
+  }
+  .topbar { grid-column: 1 / -1; margin-bottom: 28px; }
+  .wa-round { width: auto; padding: 0 18px 0 14px; border-radius: 999px; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font: 600 0.88rem/1 var(--font-body); }
+  .wa-label { display: inline; }
+  .brand {
+    display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 18px; row-gap: 14px;
+    padding: 0; text-align: left;
+  }
+  .brand svg { width: 76px; height: 57px; }
+  .wordmark { font-size: 5.4rem; }
+  .tagline { grid-column: 1 / -1; max-width: 34ch; font-size: 1.08rem; }
+  .head .search { width: 100%; max-width: none; margin: 0; }
+  .head .search input { height: 60px; font-size: 1.05rem; padding-left: 52px; }
+  .head .search svg { left: 22px; width: 20px; height: 20px; }
+
+  .sec-title { font-size: 2.3rem; }
+
+  /* Categorías: ocupan todo el ancho, con el dibujo a la izquierda. */
+  .cats .wrap { padding-top: 44px; gap: 18px; }
+  .cat-grid { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+  .cat-btn {
+    display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-items: center; justify-items: start;
+    column-gap: 18px; row-gap: 4px; min-height: 104px; padding: 20px 24px; text-align: left; font-size: 1rem;
+  }
+  .cat-btn svg { grid-row: 1 / 3; width: 44px; height: 44px; }
+  .cat-btn .cat-name { align-self: end; }
+  .cat-btn .n { align-self: start; font-size: 0.8rem; }
+
+  /* Productos: más columnas y fotos de tamaño normal. */
+  .titlebar { padding-top: 48px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 20px; padding-bottom: 32px; }
+  .skeleton { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+  .card:hover { border-color: #D6C9B6; box-shadow: 0 8px 24px rgba(43, 39, 36, 0.08); }
+
+  /* Cómo comprar: los tres pasos en fila. */
+  .how .wrap { padding-top: 24px; }
+  .how-card { padding: 36px 40px; gap: 26px; }
+  .steps { gap: 32px; }
+
+  /* Pie: dirección a la izquierda, aviso a la derecha. */
+  .note .wrap { display: flex; justify-content: space-between; align-items: flex-end; gap: 40px; }
+  .visit { margin-bottom: 0; max-width: 46ch; }
+  .note p { max-width: 40ch; text-align: right; }
+
+  .cartbar-btn { max-width: 520px; }
+}
