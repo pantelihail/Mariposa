@@ -1,4 +1,4 @@
-/* Mariposa ?? deja abrir las apps sin internet (guarda una copia de los archivos).
+/* Mariposa · deja abrir las apps sin internet (guarda una copia de los archivos).
    Primero intenta la red, para que las actualizaciones lleguen; si no hay red, usa la copia.
    Nunca guarda llamadas a la base de datos ni nada de otro sitio. */
 var VERSION = 'mariposa-v8';
