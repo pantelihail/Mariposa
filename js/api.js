@@ -462,9 +462,31 @@
   /* ------------------------------------------------------------------
      Versión "live": con cuenta, usa supabase-js
      ------------------------------------------------------------------ */
+  // Una sola sesión para Almacén y Ventas: quien entra en una, ya está dentro de la otra.
+  var AUTH_KEY = 'mariposa-auth';
+  function migrateSession(app) {
+    try {
+      var ls = global.localStorage;
+      if (ls.getItem(AUTH_KEY)) return;
+      var old = ls.getItem(AUTH_KEY + '-' + app) || ls.getItem(AUTH_KEY + '-almacen') || ls.getItem(AUTH_KEY + '-ventas');
+      if (old) ls.setItem(AUTH_KEY, old);
+    } catch (e) {}
+  }
+  function clearStaffCaches() {
+    try {
+      var ls = global.localStorage, kill = [];
+      for (var i = 0; i < ls.length; i++) {
+        var k = ls.key(i);
+        if (/^mariposa\.(profile|catalog\.staff)\./.test(k) || k.indexOf(AUTH_KEY + '-') === 0) kill.push(k);
+      }
+      kill.forEach(function (k) { ls.removeItem(k); });
+    } catch (e) {}
+  }
+
   function createLive(app) {
+    migrateSession(app);
     var sb = global.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'mariposa-auth-' + app }
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: AUTH_KEY }
     });
     var PROFILE = 'mariposa.profile.' + app;
     var CACHE = 'mariposa.catalog.staff.' + app;
@@ -529,8 +551,9 @@
         });
       },
       signOut: function () {
-        me = null; Mariposa.store.del(PROFILE); Mariposa.store.del(CACHE);
-        return sb.auth.signOut().catch(function () {});
+        me = null; Mariposa.store.del(PROFILE); Mariposa.store.del(CACHE); clearStaffCaches();
+        // 'local': cierra la sesión solo en este aparato, no en los teléfonos de los demás.
+        return sb.auth.signOut({ scope: 'local' }).catch(function () {});
       },
       onAuthChange: function (cb) {
         var sub = sb.auth.onAuthStateChange(function (event) { setTimeout(function () { cb(event); }, 0); });

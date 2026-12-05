@@ -117,7 +117,7 @@
   function buildShell() {
     UI.clear(root);
     ui = {};
-    root.appendChild(UI.header({ app: 'Ventas', session: session, onSignOut: requestSignOut }));
+    root.appendChild(UI.header({ app: 'Ventas', current: 'ventas', session: session, onSignOut: requestSignOut }));
     ui.banners = el('div'); root.appendChild(ui.banners);
 
     // pestañas

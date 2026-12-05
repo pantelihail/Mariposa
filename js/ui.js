@@ -149,7 +149,26 @@
   };
 
   /* ---------- barra superior ---------- */
-  // opts: { app: 'Almacén', session, onSignOut }
+  // opts: { app: 'Almacén', current: 'almacen' | 'ventas', session, onSignOut }
+  // Una sola app: la dueña pasa de Inventario a Vender con un toque; todos pueden abrir la tienda pública.
+  var PAGES = [
+    { id: 'almacen', label: 'Inventario', href: 'almacen.html', roles: ['owner'] },
+    { id: 'ventas', label: 'Vender', href: 'ventas.html', roles: ['owner', 'worker', 'assistant'] }
+  ];
+  function appNav(current, role) {
+    var nav = UI.el('nav', 'appnav'); nav.setAttribute('aria-label', 'Secciones');
+    var mine = PAGES.filter(function (p) { return p.roles.indexOf(role) !== -1; });
+    if (mine.length > 1) mine.forEach(function (p) {
+      var a = UI.el('a', 'appnav-link', p.label); a.href = p.href;
+      if (p.id === current) a.setAttribute('aria-current', 'page');
+      nav.appendChild(a);
+    });
+    var shop = UI.el('a', 'appnav-link appnav-shop', 'Ver tienda'); shop.href = 'index.html';
+    shop.target = '_blank'; shop.rel = 'noopener';
+    shop.title = 'Abre la página que ven los clientes';
+    nav.appendChild(shop);
+    return nav;
+  }
   UI.header = function (opts) {
     var bar = UI.el('header', 'topbar');
     var wrap = UI.el('div', 'wrap');
@@ -158,12 +177,15 @@
     brand.appendChild(UI.el('span', 'brand-name', 'Mariposa'));
     brand.appendChild(UI.el('span', 'brand-app', opts.app));
     var who = UI.el('div', 'who');
+    var nav = opts.current && opts.session ? appNav(opts.current, opts.session.role) : null;
     var s = opts.session;
     if (s) who.appendChild(UI.el('span', 'who-name', s.name || s.email));
     var out = UI.el('button', 'btn btn-sm btn-quiet', 'Salir'); out.type = 'button';
     out.addEventListener('click', function () { if (opts.onSignOut) opts.onSignOut(); });
     who.appendChild(out);
-    wrap.appendChild(brand); wrap.appendChild(who);
+    wrap.appendChild(brand);
+    if (nav) { wrap.appendChild(nav); wrap.classList.add('has-nav'); }
+    wrap.appendChild(who);
     bar.appendChild(wrap);
     return bar;
   };
@@ -220,7 +242,13 @@
       box.appendChild(out);
       frame(box);
     }
-    function handle(s) { if (allowed(s)) ready(s); else denied(s); }
+    function handle(s) {
+      if (allowed(s)) return ready(s);
+      // Si esta cuenta tiene su lugar en otra parte de la app (un trabajador en Almacén va a Vender), la lleva allí.
+      var go = s && s.role && opts.elsewhere && opts.elsewhere[s.role];
+      if (go) { frame(note('Abriendo…')); global.location.replace(go); return; }
+      denied(s);
+    }
 
     function signOut() {
       var p = api.signOut();

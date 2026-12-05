@@ -105,7 +105,7 @@
 
   function buildShell() {
     UI.clear(root);
-    root.appendChild(UI.header({ app: 'Almacén', session: session, onSignOut: function () { if (gate) gate.signOut(); } }));
+    root.appendChild(UI.header({ app: 'Almacén', current: 'almacen', session: session, onSignOut: function () { if (gate) gate.signOut(); } }));
     ui.banner = el('div', 'banner'); ui.banner.hidden = true; root.appendChild(ui.banner);
 
     var bar = el('div', 'atabs'), bw = el('div', 'wrap'), tabs = el('div', 'tabs');
@@ -1489,6 +1489,7 @@
     UI.registerSW();
     gate = UI.authGate({
       root: root, api: api, title: 'Almacén', allow: ['owner'],
+      elsewhere: { worker: 'ventas.html', assistant: 'ventas.html' },
       onReady: onReady, onSignedOut: teardown
     });
   }, fatal);
