@@ -14,7 +14,6 @@
   var data = null;            // { settings, categories, products, fromCache, fetchedAt }
   var lastSig = '';
   var view = { cat: 'all', sub: 'all', q: '' };
-  var beltWidth = 0;
   var lastFetch = 0;
   var loading = false;
   var uid = 0;
@@ -184,7 +183,8 @@
     if (!cartEnabled() || maxQty(p) < 1) return null;
     var box = el('div', 'cart-ctl');
     box.setAttribute('data-id', p.id);
-    var add = el('button', 'btn btn-sm cart-add', 'Agregar al pedido'); add.type = 'button';
+    var add = el('button', 'btn btn-sm cart-add', 'Agregar'); add.type = 'button';
+    add.setAttribute('aria-label', 'Agregar ' + p.name + ' al pedido');
     var step = el('div', 'cart-step'); step.setAttribute('role', 'group'); step.setAttribute('aria-label', 'Cantidad de ' + p.name + ' en tu pedido');
     var minus = el('button', 'cs-btn', '−'); minus.type = 'button'; minus.setAttribute('aria-label', 'Quitar una unidad de ' + p.name);
     var qn = el('span', 'cs-qty'); qn.setAttribute('aria-live', 'polite');
@@ -306,7 +306,7 @@
   }
   // Mientras el pedido está abierto, lo de atrás no se puede tocar ni leer con el lector de pantalla.
   function setBehindInert(on) {
-    var sel = ['.banner', '.head', '.cats', 'main', '.cartbar', '.note'];
+    var sel = ['.banner', '.head', '.cats', 'main', '.how', '.cartbar', '.note'];
     sel.forEach(function (q) {
       var n = document.querySelectorAll(q);
       for (var i = 0; i < n.length; i++) { if (on) n[i].setAttribute('inert', ''); else n[i].removeAttribute('inert'); }
@@ -438,7 +438,24 @@
     if (offline) {
       $('bannerText').textContent = 'Sin conexión: te mostramos la lista guardada a las ' + hhmm(data.fetchedAt) + '. Las cantidades pueden haber cambiado.';
     }
+    $('tagline').textContent = tagline();
+    $('how').hidden = !cartEnabled();
+    var addr = S().address;
+    $('visit').hidden = !addr;
+    $('footAddr').textContent = addr || '';
+    var fm = $('footMap');
+    fm.hidden = !addr;
+    if (addr) fm.href = safeHttps(S().mapUrl) || ('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr));
     renderTopbar();
+  }
+  // "Cocina y vajilla, hogar y ferretería para tu casa." a partir de las categorías.
+  function tagline() {
+    var names = cats().map(function (c) { return String(c.name || '').trim(); }).filter(Boolean);
+    var end = cartEnabled() ? ' Pide por WhatsApp.' : '';
+    if (!names.length || names.length > 4) return 'Todo para tu casa.' + end;
+    names = names.map(function (n, i) { return i ? n.charAt(0).toLowerCase() + n.slice(1) : n.charAt(0).toUpperCase() + n.slice(1); });
+    var list = names.length === 1 ? names[0] : names.slice(0, -1).join(', ') + ' y ' + names[names.length - 1];
+    return list + ' para tu casa.' + end;
   }
 
   /* ------------------------------ categorías ------------------------------ */
@@ -447,6 +464,8 @@
     for (var i = 0; i < btns.length; i++) {
       btns[i].setAttribute('aria-pressed', String(btns[i].getAttribute('data-id') === view.cat));
     }
+    $('listTitle').textContent = view.cat === 'all' ? 'Productos' : catById(view.cat).name;
+    $('seeAll').hidden = view.cat === 'all';
   }
   function syncSubs() {
     var btns = $('subChips').querySelectorAll('.sub-btn');
@@ -488,39 +507,45 @@
     renderGrid();
   }
 
-  /* La fila de categorías es una banda que se desliza con el dedo, el ratón o la rueda.
-     Se repite hasta llenar la pantalla; si nadie la toca, avanza despacio sola. */
+  /* Categorías: una tarjeta con dibujo por categoría. Tocar la elegida otra vez vuelve a "todo". */
+  var ICONS = {
+    cocina: ['M4 11h16v3a6 6 0 0 1-6 6h-4a6 6 0 0 1-6-6z', 'M2 11h2M20 11h2M9 7c0-1.5 1-2 1-3.5M14 7c0-1.5 1-2 1-3.5'],
+    hogar: ['M3 11l9-7 9 7', 'M5 10v10h14V10', 'M10 20v-6h4v6'],
+    ferreteria: ['M14 4l6 6-3 3-6-6z', 'M11 7L4 14l3 3 7-7', 'M5.5 15.5L3 20l4.5-2.5'],
+    otros: ['M5 8h14l-1 12H6z', 'M9 8V6a3 3 0 0 1 6 0v2']
+  };
+  function iconKey(c) {
+    var k = fold(String(c.id || '') + ' ' + String(c.tint || '') + ' ' + String(c.name || ''));
+    if (k.indexOf('cocina') !== -1 || k.indexOf('vajilla') !== -1) return 'cocina';
+    if (k.indexOf('ferreter') !== -1 || k.indexOf('herramient') !== -1) return 'ferreteria';
+    if (k.indexOf('hogar') !== -1 || k.indexOf('casa') !== -1) return 'hogar';
+    return 'otros';
+  }
+  function catIcon(key) {
+    var NS = 'http://www.w3.org/2000/svg';
+    var s = document.createElementNS(NS, 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('aria-hidden', 'true');
+    s.setAttribute('focusable', 'false');
+    ICONS[key].forEach(function (d) { var p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); s.appendChild(p); });
+    return s;
+  }
   function renderChips() {
-    var belt = $('belt'), track = $('chips');
-    track.textContent = '';
+    var box = $('chips');
+    box.textContent = '';
     if (view.cat !== 'all' && !cats().some(function (c) { return c.id === view.cat; })) view.cat = 'all';
-    var items = [{ id: 'all', name: 'Todo' }].concat(cats());
-    function makeGroup(real) {
-      var g = el('div', real ? 'grp' : 'grp dup');
-      if (!real) g.setAttribute('aria-hidden', 'true');
-      items.forEach(function (c) {
-        var n = c.id === 'all' ? prods().length : prods().filter(function (p) { return p.cat === c.id; }).length;
-        var b = el('button', 'cat-btn');
-        b.type = 'button';
-        b.setAttribute('data-id', c.id);
-        if (!real) b.tabIndex = -1;
-        b.appendChild(document.createTextNode(c.name));
-        b.appendChild(el('span', 'n', String(n)));
-        b.addEventListener('click', function () { selectCat(c.id); });
-        g.appendChild(b);
-      });
-      return g;
-    }
-    track.appendChild(makeGroup(true));
-    var gw = track.firstChild.getBoundingClientRect().width;
-    beltWidth = belt.clientWidth;
-    drift.gw = 0;
-    if (gw > 0 && !beltMotion.matches) {
-      var copies = Math.ceil(beltWidth / gw) + 2;
-      for (var i = 1; i < copies; i++) track.appendChild(makeGroup(false));
-      drift.gw = gw;
-    }
-    setBeltPos(drift.gw);
+    cats().forEach(function (c) {
+      var n = prods().filter(function (p) { return p.cat === c.id; }).length;
+      var b = el('button', 'cat-btn');
+      b.type = 'button';
+      b.setAttribute('data-id', c.id);
+      b.style.setProperty('--tint', 'var(--t-' + tintOf(c.tint) + ')');
+      b.appendChild(catIcon(iconKey(c)));
+      b.appendChild(el('span', 'cat-name', c.name));
+      b.appendChild(el('span', 'n', n === 1 ? '1 producto' : n + ' productos'));
+      b.addEventListener('click', function () { selectCat(view.cat === c.id ? 'all' : c.id); });
+      box.appendChild(b);
+    });
     syncChips();
   }
 
@@ -675,86 +700,10 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePops(); });
 
   $('q').addEventListener('input', function (e) { view.q = e.target.value; renderGrid(); });
-
-  /* ------------------------------ banda deslizante ------------------------------ */
-  var beltEl = $('belt');
-  var beltMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
-  var drift = {
-    gw: 0, pos: 0, expect: 0, moving: false, last: 0, touched: -10000,
-    down: false, hover: false, focus: false, drag: null, dragged: false
-  };
-  function setBeltPos(x) {
-    drift.pos = x;
-    drift.expect = x;
-    drift.moving = false;
-    beltEl.scrollLeft = x;
-  }
-  function touchBelt() { drift.touched = performance.now(); }
-  function driftTick(t) {
-    var dt = drift.last ? Math.min(t - drift.last, 64) : 16;
-    drift.last = t;
-    var calm = !drift.down && !drift.hover && !drift.focus && drift.gw > 0 && !beltMotion.matches && (t - drift.touched) > 2500 && !document.hidden;
-    if (calm) {
-      if (!drift.moving) {
-        var g = drift.gw;
-        drift.pos = g + ((((beltEl.scrollLeft - g) % g) + g) % g);
-        drift.moving = true;
-      }
-      drift.pos += dt * 0.036;
-      if (drift.pos >= drift.gw * 2) drift.pos -= drift.gw;
-      drift.expect = drift.pos;
-      beltEl.scrollLeft = drift.pos;
-    } else {
-      drift.moving = false;
-    }
-    requestAnimationFrame(driftTick);
-  }
-  beltEl.addEventListener('scroll', function () {
-    if (Math.abs(beltEl.scrollLeft - drift.expect) <= 1.5) return;
-    drift.moving = false;
-    touchBelt();
-  }, { passive: true });
-  beltEl.addEventListener('wheel', function (e) { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) touchBelt(); }, { passive: true });
-  beltEl.addEventListener('pointerdown', function (e) {
-    drift.down = true;
-    touchBelt();
-    if (e.pointerType === 'mouse' && e.button === 0) { drift.drag = { x: e.clientX, left: beltEl.scrollLeft }; drift.dragged = false; }
+  $('q').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); var t = $('listTitle'); if (t && t.scrollIntoView) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   });
-  window.addEventListener('pointermove', function (e) {
-    var d = drift.drag;
-    if (!d) return;
-    if (e.buttons === 0) { endPointer(); return; }
-    var dx = e.clientX - d.x;
-    if (!drift.dragged && Math.abs(dx) > 4) { drift.dragged = true; beltEl.classList.add('dragging'); }
-    if (drift.dragged) { beltEl.scrollLeft = d.left - dx; touchBelt(); }
-  });
-  function endPointer() {
-    if (!drift.down && !drift.drag) return;
-    drift.down = false;
-    drift.drag = null;
-    touchBelt();
-    if (drift.dragged) {
-      beltEl.classList.remove('dragging');
-      setTimeout(function () { drift.dragged = false; }, 0);
-    }
-  }
-  window.addEventListener('pointerup', endPointer);
-  window.addEventListener('pointercancel', endPointer);
-  beltEl.addEventListener('click', function (e) { if (drift.dragged) { e.stopPropagation(); e.preventDefault(); } }, true);
-  beltEl.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') drift.hover = true; });
-  beltEl.addEventListener('pointerleave', function () { drift.hover = false; touchBelt(); });
-  beltEl.addEventListener('focusin', function (e) {
-    var fv = true;
-    try { fv = e.target.matches(':focus-visible'); } catch (x) { /* navegador viejo */ }
-    if (fv) { drift.focus = true; touchBelt(); }
-  });
-  beltEl.addEventListener('focusout', function () { drift.focus = false; touchBelt(); });
-
-  var resizeTimer;
-  window.addEventListener('resize', function () {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(function () { if (data && beltEl.clientWidth !== beltWidth) renderChips(); }, 200);
-  });
+  $('seeAll').addEventListener('click', function () { selectCat('all'); });
 
   /* ---------------------------------- inicio ---------------------------------- */
   // La tienda se puede instalar como app desde el navegador (Añadir a la pantalla de inicio).
@@ -765,8 +714,6 @@
     api = a;
     load(true);
     setInterval(tick, POLL_MS);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (data) renderChips(); });
-    if (window.requestAnimationFrame) requestAnimationFrame(driftTick);
   }, function (e) {
     showState(M.errorText(M.toError(e)), false);
   });

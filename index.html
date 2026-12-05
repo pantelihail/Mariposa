@@ -22,19 +22,16 @@
 <header class="head">
   <div class="wrap">
     <div class="topbar" id="topbar" hidden>
-      <div class="pill-bar">
-        <button class="nav-btn" id="whereBtn" type="button" aria-expanded="false" aria-controls="wherePop" hidden>
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
-          <span id="placeLabel">Ubicación</span><span class="chev"></span>
-        </button>
-        <span class="sep" id="sep" aria-hidden="true" hidden></span>
-        <button class="nav-btn" id="waBtn" type="button" aria-expanded="false" aria-controls="waPop" hidden>
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H10l-4 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-          <span>WhatsApp</span><span class="chev"></span>
-        </button>
-      </div>
+      <button class="nav-btn" id="whereBtn" type="button" aria-expanded="false" aria-controls="wherePop" hidden>
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+        <span id="placeLabel">Ubicación</span><span class="chev"></span>
+      </button>
+      <span class="sep" id="sep" aria-hidden="true" hidden></span>
+      <button class="wa-round" id="waBtn" type="button" aria-expanded="false" aria-controls="waPop" aria-label="Escribir por WhatsApp" hidden>
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H10l-4 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      </button>
       <div class="pop" id="wherePop" hidden></div>
-      <div class="pop" id="waPop" hidden></div>
+      <div class="pop pop-end" id="waPop" hidden></div>
     </div>
     <div class="brand">
       <svg viewBox="0 0 32 24" aria-hidden="true" focusable="false">
@@ -45,31 +42,36 @@
             <path d="M16 11 C11 1 1 2 3 10 C4 14 11 14 16 12 Z"/>
             <path d="M16 12.5 C11 13 5 16 7 21 C9 24 14 20 16 14.5 Z"/>
           </g>
-          <rect x="15.1" y="7" width="1.8" height="14" rx="0.9"/>
+          <rect class="bf-body" x="15.1" y="7" width="1.8" height="14" rx="0.9"/>
         </g>
         <path d="M15.5 7.5 C15 4 13.5 2.5 11.5 2 M16.5 7.5 C17 4 18.5 2.5 20.5 2" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"/>
       </svg>
       <h1 class="wordmark" id="brand">Mariposa</h1>
+      <p class="tagline" id="tagline">Cocina, hogar y ferretería para tu casa.</p>
+    </div>
+    <div class="search">
+      <label class="sr" for="q">Buscar productos</label>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M20 20l-4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <input id="q" type="search" placeholder="¿Qué necesitas hoy?" autocomplete="off">
     </div>
   </div>
 </header>
 
 <nav class="cats" aria-label="Categorías">
-  <div class="belt" id="belt"><div class="track" id="chips" role="group" aria-label="Categorías"></div></div>
-  <div class="subs" id="subs" hidden>
-    <div class="wrap"><div class="sub-chips" id="subChips" role="group" aria-label="Subcategorías"></div></div>
+  <div class="wrap">
+    <h2 class="sec-title">¿Qué buscas?</h2>
+    <div class="cat-grid" id="chips" role="group" aria-label="Categorías"></div>
+    <div class="subs" id="subs" hidden><div class="sub-chips" id="subChips" role="group" aria-label="Subcategorías"></div></div>
   </div>
 </nav>
 
 <main>
   <div class="wrap">
     <div class="titlebar">
-      <p class="lede" id="sub" hidden></p>
-      <div class="search">
-        <label class="sr" for="q">Buscar productos</label>
-        <input id="q" type="search" placeholder="Buscar" autocomplete="off">
-      </div>
+      <h2 class="sec-title" id="listTitle">Productos</h2>
+      <button class="see-all" id="seeAll" type="button" hidden>Ver todo</button>
     </div>
+    <p class="lede" id="sub" hidden></p>
     <p class="count" id="count" aria-live="polite"></p>
     <div class="skeleton" id="skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     <ul class="grid" id="grid"></ul>
@@ -78,9 +80,25 @@
   </div>
 </main>
 
+<section class="how" id="how" aria-labelledby="howTitle" hidden>
+  <div class="wrap">
+    <div class="how-card">
+      <h2 class="sec-title" id="howTitle">Cómo comprar</h2>
+      <ol class="steps">
+        <li><span class="step-n" aria-hidden="true">1</span><div><strong>Elige</strong><span>Toca «Agregar» en lo que te guste.</span></div></li>
+        <li><span class="step-n" aria-hidden="true">2</span><div><strong>Envía por WhatsApp</strong><span>Tu lista nos llega completa, sin escribir nada.</span></div></li>
+        <li><span class="step-n" aria-hidden="true">3</span><div><strong>Te confirmamos</strong><span>Te escribimos para confirmar que hay y cómo recogerlo.</span></div></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
 <div class="cartbar" id="cartbar" hidden><div class="wrap"><button class="cartbar-btn" id="cartBtn" type="button" aria-haspopup="dialog"></button></div></div>
 
-<footer class="note"><div class="wrap"><p id="note">Precios y existencias pueden cambiar sin previo aviso.</p></div></footer>
+<footer class="note"><div class="wrap">
+  <div class="visit" id="visit" hidden><strong>Visítanos</strong><span id="footAddr"></span><a id="footMap" target="_blank" rel="noopener noreferrer" hidden>Abrir en el mapa</a></div>
+  <p id="note">Precios y existencias pueden cambiar sin previo aviso.</p>
+</div></footer>
 
 <noscript><p class="noscript">Esta página necesita JavaScript para mostrar el catálogo. Actívalo en tu navegador.</p></noscript>
 <script src="config.js"></script>
