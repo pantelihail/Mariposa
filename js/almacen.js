@@ -62,7 +62,7 @@
   // "Pocas unidades": por defecto 3 o menos; cada producto puede tener su propio aviso (Editar → Avisarme cuando queden).
   function reorderOf(p) { var d = priv[p.id]; return d && d.reorderAt != null ? d.reorderAt : LOW; }
   function costOf(p) { var d = priv[p.id]; return d && d.cost != null ? d.cost : null; }
-  function statusOf(p) { var t = totalOf(p); return t === 0 ? 'out' : (t <= reorderOf(p) ? 'low' : 'ok'); }
+  function statusOf(p) { if (p.counted === false) return 'nocount'; var t = totalOf(p); return t === 0 ? 'out' : (t <= reorderOf(p) ? 'low' : 'ok'); }
   function safeImg(u) { return typeof u === 'string' && /^(https:\/\/|data:image\/|blob:)/.test(u); }
   function baseText() {
     return settings.baseCurrency === 'usd' ? 'dólares (USD)' : settings.baseCurrency === 'mn' ? 'pesos (MN)' : '';
@@ -267,7 +267,7 @@
     if (view.cat !== 'all' && !catById[view.cat]) view.cat = 'all';
     var cats = [['all', 'Todas']].concat(categories.map(function (c) { return [c.id, c.name]; }));
     ui.catChips.appendChild(chipRow(cats, view.cat, function (v) { view.cat = v; renderChips(); renderList(); }));
-    var flt = [['all', 'Todos'], ['out', 'Agotados'], ['low', 'Pocas unidades'], ['nostore', 'Falta en tienda'], ['hidden', 'Ocultos']];
+    var flt = [['all', 'Todos'], ['out', 'Agotados'], ['low', 'Pocas unidades'], ['nostore', 'Falta en tienda'], ['nocount', 'Sin contar'], ['hidden', 'Ocultos']];
     ui.fltChips.appendChild(chipRow(flt, view.flt, function (v) { view.flt = v; renderChips(); renderList(); }));
   }
 
@@ -277,6 +277,7 @@
     if (view.flt === 'low' && statusOf(p) !== 'low') return false;
     if (view.flt === 'nostore' && !(p.store === 0 && p.warehouse > 0)) return false;
     if (view.flt === 'hidden' && p.visible) return false;
+    if (view.flt === 'nocount' && p.counted !== false) return false;
     var q = M.fold(view.q).trim();
     if (q && M.fold(p.name + ' ' + p.code + ' ' + catName(p.cat) + ' ' + p.sub).indexOf(q) === -1) return false;
     return true;
@@ -335,6 +336,7 @@
     var st = statusOf(p);
     if (st === 'out') top.appendChild(el('span', 'badge badge-bad', 'Agotado'));
     else if (st === 'low') top.appendChild(el('span', 'badge badge-warn', 'Pocas'));
+    else if (st === 'nocount') { var nc = el('span', 'badge', 'Sin contar'); nc.title = 'Disponible en la tienda; aún no se han contado. Al dar Entrada o Ajustar pasa a contado.'; top.appendChild(nc); }
     else if (p.store === 0) top.appendChild(el('span', 'badge badge-warn', 'Falta en tienda'));
     if (!p.visible) top.appendChild(el('span', 'badge', 'Oculto'));
     body.appendChild(top);

@@ -46,6 +46,9 @@
   }
   // El catálogo público solo trae la cantidad total (p.total); no se sabe cuántas hay en tienda o en almacén.
   function total(p) { return p.total != null ? p.total | 0 : (p.store | 0) + (p.warehouse | 0); }
+  // "Sin contar": está disponible pero aún no se sabe cuántas hay (no se muestra número ni se agota).
+  function uncounted(p) { return p.counted === false; }
+  function inStock(p) { return uncounted(p) || total(p) > 0; }
 
   /* ---------------------------- enlaces seguros ---------------------------- */
   function safeHttps(u) {
@@ -123,7 +126,7 @@
     cartOrder.forEach(function (id) { var p = productById(id); if (p) t += cart[id] * p.price; });
     return round2(t);
   }
-  function maxQty(p) { return Math.max(0, Math.min(CART_MAX_QTY, total(p))); }
+  function maxQty(p) { return uncounted(p) ? CART_MAX_QTY : Math.max(0, Math.min(CART_MAX_QTY, total(p))); }
   function saveCart() {
     M.store.set(CART_KEY, { items: cartOrder.map(function (id) { return [id, cart[id]]; }) });
   }
@@ -561,7 +564,7 @@
 
   function card(p) {
     var c = catById(p.cat);
-    var out = total(p) <= 0;
+    var out = !inStock(p);
     var li = el('li');
     var art = el('article', 'card' + (out ? ' out' : ''));
 
@@ -592,7 +595,7 @@
 
     if (!out) {
       var st = el('p', 'stock');
-      st.appendChild(stockPill(total(p)));
+      st.appendChild(uncounted(p) ? el('span', 'st has', 'Disponible') : stockPill(total(p)));
       art.appendChild(st);
       var ctl = cartControl(p);
       if (ctl) art.appendChild(ctl);
@@ -617,8 +620,8 @@
       return fold(p.name + ' ' + p.desc + ' ' + p.code).indexOf(q) !== -1;
     });
     // Primero lo que hay; lo agotado al final (se conserva el orden por nombre).
-    var avail = list.filter(function (p) { return total(p) > 0; });
-    var gone = list.filter(function (p) { return total(p) <= 0; });
+    var avail = list.filter(inStock);
+    var gone = list.filter(function (p) { return !inStock(p); });
     var grid = $('grid');
     grid.textContent = '';
     ctlBoxes = [];

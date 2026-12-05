@@ -330,13 +330,15 @@
      Conversión fila de la base de datos -> objeto de la app
      ------------------------------------------------------------------ */
   function photoBase() { return String(CFG.supabaseUrl || '').replace(/\/+$/, '') + '/storage/v1/object/public/fotos/'; }
+  // Las fotos traídas del catálogo viejo viven en la propia web (carpeta productos/) y se guardan con su dirección completa.
+  function photoUrl(p) { return !p ? '' : /^https:\/\//.test(p) ? p : photoBase() + p; }
   function prodFromRow(r) {
     return {
       id: r.id, code: r.code || '', name: r.name, cat: r.category_id, sub: r.sub || '',
       price: Number(r.price), desc: r.description || '',
-      photoPath: r.photo || '', photo: r.photo ? photoBase() + r.photo : '',
+      photoPath: r.photo || '', photo: photoUrl(r.photo),
       visible: r.visible !== false, store: r.stock_store | 0, warehouse: r.stock_warehouse | 0,
-      updatedAt: r.updated_at
+      counted: r.counted !== false, updatedAt: r.updated_at
     };
   }
   // El público solo recibe la cantidad total (no dónde está): no hay store ni warehouse.
@@ -344,8 +346,8 @@
     return {
       id: r.id, code: r.code || '', name: r.name, cat: r.category_id, sub: r.sub || '',
       price: Number(r.price), desc: r.description || '',
-      photoPath: r.photo || '', photo: r.photo ? photoBase() + r.photo : '',
-      visible: true, total: r.stock | 0, updatedAt: r.updated_at
+      photoPath: r.photo || '', photo: photoUrl(r.photo),
+      visible: true, total: r.stock | 0, counted: r.counted !== false, updatedAt: r.updated_at
     };
   }
   function catFromRow(r) {
@@ -663,7 +665,10 @@
         return run(sb.storage.from('fotos').upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: false, cacheControl: '31536000' }))
           .then(function () { return { path: path, url: photoBase() + path }; });
       },
-      removePhoto: function (path) { return sb.storage.from('fotos').remove([path]).catch(function () {}); },
+      removePhoto: function (path) {
+        if (!path || /^https:\/\//.test(path)) return Promise.resolve();
+        return sb.storage.from('fotos').remove([path]).catch(function () {});
+      },
 
       /* ---- cantidades (dueño o asistente). Devuelven {store, warehouse} ---- */
       stockEntry: function (productId, qty, note) {
