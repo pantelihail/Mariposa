@@ -14,6 +14,8 @@ img { max-width: 100%; }
   --line: #DCDCDC;
   --btn-bg: #111111;
   --btn-ink: #FFFFFF;
+  --cta: var(--accent);         /* main action (Pedir por WhatsApp, Agregar): the 10% accent color */
+  --cta-ink: var(--accent-ink);
   --badge-bg: #FFFFFF;
   --badge-ink: #4A4A4A;
   --badge-line: var(--line);
@@ -52,6 +54,14 @@ img { max-width: 100%; }
   --ink: #1F2630; --muted: #5F6B78; --line: #DCE2E8; --accent: #3F5F7A;
   --tile: #EEF2F6; --demo-bg: #E8EDF2;
   --t-cocina: #EEF2F6; --t-hogar: #F0F3F4; --t-ferreteria: #EDF0F3; --t-otros: #F0F2F4; --t-arena: #F3F2EC; --t-rosa: #F3F0F2;
+}
+/* Monarca: marfil (60%), carbón cálido (30%) y naranja monarca (10%, solo para la acción principal). */
+:root[data-palette="monarca"] {
+  --bg: #FBF7F0; --ink: #2B2724; --muted: #6B6158; --line: #E8DFD2;
+  --accent: #2B2724; --accent-ink: #FBF7F0;
+  --cta: #E07A2E; --cta-ink: #2B1606;
+  --tile: #F3EADC; --demo-bg: #F6E3CF; --badge-bg: #FBF7F0;
+  --t-cocina: #F4EADB; --t-hogar: #F1EADF; --t-ferreteria: #EEE7DD; --t-otros: #F2ECE3; --t-arena: #F5EBD6; --t-rosa: #F6E6DC;
 }
 
 body {
@@ -243,8 +253,8 @@ h1 { margin: 0; }
 }
 .btn:hover { background: var(--tile); }
 .btn-sm { min-height: 38px; padding: 0 14px; font-size: 0.84rem; }
-.btn-primary { background: var(--accent); color: var(--accent-ink); }
-.btn-primary:hover { background: var(--accent); opacity: 0.88; }
+.btn-primary { background: var(--cta); border-color: var(--cta); color: var(--cta-ink); }
+.btn-primary:hover { background: var(--cta); opacity: 0.88; }
 .btn-danger { border-color: var(--err); color: var(--err); }
 .btn.armed, .btn.armed:hover { background: var(--err); border-color: var(--err); color: #fff; }
 .btn[disabled] { opacity: 0.45; cursor: default; }
@@ -285,14 +295,14 @@ h1 { margin: 0; }
 .cart-max { font-size: 0.76rem; color: var(--muted); }
 .cart-step .cs-rm { font-size: 0.85rem; color: var(--muted); border-left: 1px solid var(--line); }
 
-.cartbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 10px 0 max(10px, env(safe-area-inset-bottom, 0px)); background: linear-gradient(to top, var(--bg) 70%, rgba(255,255,255,0)); pointer-events: none; }
+.cartbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 10px 0 max(10px, env(safe-area-inset-bottom, 0px)); background: linear-gradient(to top, var(--bg) 70%, transparent); pointer-events: none; }
 .cartbar .wrap { display: flex; justify-content: center; }
 .cartbar-btn {
   pointer-events: auto; display: flex; align-items: center; gap: 12px; width: 100%; max-width: 460px; min-height: 52px; padding: 0 18px;
-  font: 600 0.95rem/1 var(--font-body); color: var(--accent-ink); background: var(--accent); border: 0; border-radius: 14px; cursor: pointer;
+  font: 600 0.95rem/1 var(--font-body); color: var(--cta-ink); background: var(--cta); border: 0; border-radius: 14px; cursor: pointer;
   box-shadow: 0 6px 20px rgba(17, 17, 17, 0.22);
 }
-.cb-n { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 999px; background: var(--accent-ink); color: var(--accent); font-size: 0.85rem; }
+.cb-n { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 999px; background: var(--cta-ink); color: var(--cta); font-size: 0.85rem; }
 .cb-t { flex: 1; text-align: left; }
 .cb-sum { font-variant-numeric: tabular-nums; }
 body.has-cart { padding-bottom: 84px; }

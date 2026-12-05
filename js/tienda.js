@@ -9,7 +9,7 @@
 
   var M = window.Mariposa;
   var POLL_MS = 60000;
-  var PALETTES = { terracota: 1, nogal: 1, salvia: 1, porcelana: 1 };
+  var PALETTES = { terracota: 1, nogal: 1, salvia: 1, porcelana: 1, monarca: 1 };
 
   var data = null;            // { settings, categories, products, fromCache, fetchedAt }
   var lastSig = '';
