@@ -330,8 +330,13 @@
      Conversión fila de la base de datos -> objeto de la app
      ------------------------------------------------------------------ */
   function photoBase() { return String(CFG.supabaseUrl || '').replace(/\/+$/, '') + '/storage/v1/object/public/fotos/'; }
-  // Las fotos traídas del catálogo viejo viven en la propia web (carpeta productos/) y se guardan con su dirección completa.
-  function photoUrl(p) { return !p ? '' : /^https:\/\//.test(p) ? p : photoBase() + p; }
+  // Las fotos que empiezan por "web-" viven en la propia web (carpeta productos/), no en el almacenamiento.
+  function isWebPhoto(p) { return /^web-/.test(p || ''); }
+  function photoUrl(p) {
+    if (!p) return '';
+    if (isWebPhoto(p)) return new URL('productos/' + p.slice(4), global.location.href).href;
+    return photoBase() + p;
+  }
   function prodFromRow(r) {
     return {
       id: r.id, code: r.code || '', name: r.name, cat: r.category_id, sub: r.sub || '',
@@ -666,7 +671,7 @@
           .then(function () { return { path: path, url: photoBase() + path }; });
       },
       removePhoto: function (path) {
-        if (!path || /^https:\/\//.test(path)) return Promise.resolve();
+        if (!path || isWebPhoto(path)) return Promise.resolve();
         return sb.storage.from('fotos').remove([path]).catch(function () {});
       },
 
