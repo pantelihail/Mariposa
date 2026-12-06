@@ -1,10 +1,10 @@
 /* Mariposa · deja abrir las apps sin internet (guarda una copia de los archivos).
    Primero intenta la red, para que las actualizaciones lleguen; si no hay red, usa la copia.
    Nunca guarda llamadas a la base de datos ni nada de otro sitio. */
-var VERSION = 'mariposa-v22';
+var VERSION = 'mariposa-v23';
 var SHELL = ['./', 'index.html', 'almacen.html', 'ventas.html', 'config.js', 'mariposa-icon.svg',
   'tienda.webmanifest', 'gestion.webmanifest', 'css/tienda.css', 'css/panel.css', 'css/cierre.css', 'css/devolucion.css', 'css/almacen.css', 'css/ventas.css',
-  'js/guard.js', 'js/api.js', 'js/ui.js', 'js/cierre.js', 'js/devolucion.js', 'js/tienda.js', 'js/almacen.js', 'js/ventas.js', 'js/vendor/supabase.js'];
+  'js/guard.js', 'js/api.js', 'js/ui.js', 'js/cierre.js', 'js/xlsx.js', 'js/devolucion.js', 'js/tienda.js', 'js/almacen.js', 'js/ventas.js', 'js/vendor/supabase.js'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) {

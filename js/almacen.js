@@ -1202,6 +1202,41 @@
     UI.modal.open('Anular venta', form);
   }
 
+  // Abre el cierre de un día (AAAA-MM-DD). Con download = true baja también el Excel de ganancias.
+  function openCierreDay(dayStr, download) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayStr);
+    var a = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    var b = new Date(a.getFullYear(), a.getMonth(), a.getDate() + 1);
+    var label = a.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    label = label.charAt(0).toUpperCase() + label.slice(1);
+    var cntP = api.listCashCounts({ from: dateKey(a), to: dateKey(a) }).then(null, function () { return []; });
+    return Promise.all([api.listSales({ from: a.toISOString(), to: b.toISOString() }), cntP]).then(function (r) {
+      var list = r[0], g = restockGroups();
+      UI.modal.close();
+      Cierre.open({ sales: list, settings: settings, fileDate: dateKey(a), owner: true, counts: r[1],
+                    showNoCount: list.some(function (x) { return !x.voidedAt; }),
+                    restock: g.out.concat(g.low).map(function (p) { return { name: p.name, code: p.code, store: p.store, warehouse: p.warehouse, total: totalOf(p) }; }),
+                    label: label });
+      if (download) {
+        if (Cierre.downloadProfit(list, settings, label, dateKey(a))) UI.toast('Bajando el Excel de ganancias del ' + label.toLowerCase() + '.', 'ok');
+        else UI.toast('Ese día no hubo ventas.', 'bad');
+      }
+    });
+  }
+
+  // Enlace directo (por ejemplo desde WhatsApp): almacen.html#ganancias=2026-12-06
+  var linkDay = (function () {
+    var m = /^#ganancias=(\d{4}-\d{2}-\d{2})$/.exec(location.hash || '');
+    return m ? m[1] : '';
+  })();
+  function openLinkDay() {
+    if (!linkDay) return;
+    var d = linkDay; linkDay = '';
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* nada */ }
+    showTab('ventas');
+    openCierreDay(d, true).then(null, function (er) { UI.toast(M.errorText(M.toError(er)), 'bad'); });
+  }
+
   // Cierre del día: elige el día (hoy o ayer ya vienen puestos) y muestra todo lo vendido con el total.
   function cierreDialog() {
     var form = el('form'); form.noValidate = true;
@@ -1217,17 +1252,7 @@
       var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day.value);
       if (!m) { f.setError('Elige un día.'); return; }
       f.setError('');
-      var a = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-      var b = new Date(a.getFullYear(), a.getMonth(), a.getDate() + 1);
-      var cntP = api.listCashCounts({ from: dateKey(a), to: dateKey(a) }).then(null, function () { return []; });
-      UI.busy(btns.go, Promise.all([api.listSales({ from: a.toISOString(), to: b.toISOString() }), cntP]).then(function (r) {
-        var list = r[0], g = restockGroups();
-        UI.modal.close();
-        Cierre.open({ sales: list, settings: settings, fileDate: dateKey(a), owner: true, counts: r[1],
-                      showNoCount: list.some(function (x) { return !x.voidedAt; }),
-                      restock: g.out.concat(g.low).map(function (p) { return { name: p.name, code: p.code, store: p.store, warehouse: p.warehouse, total: totalOf(p) }; }),
-                      label: a.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) });
-      }, function (er) { err.show(M.errorText(M.toError(er))); }));
+      UI.busy(btns.go, openCierreDay(day.value).then(null, function (er) { err.show(M.errorText(M.toError(er))); }));
     });
     UI.modal.open('Cierre del día', form);
   }
@@ -1654,7 +1679,7 @@
     buildShell();
     showTab('inv');
     renderInv();
-    refreshCatalog(false);
+    refreshCatalog(false).then(openLinkDay);
     pollTimer = setInterval(tick, POLL_MS);
     offOnline = M.onOnline(function () { refreshCatalog(false); });
     onVis = function () { if (!document.hidden) tick(); };

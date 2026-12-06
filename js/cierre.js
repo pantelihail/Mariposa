@@ -191,6 +191,61 @@
     return rows;
   }
 
+  /* Ganancias por producto (solo la dueña), para Excel: lo vendido, la cantidad, el precio de venta y la ganancia.
+     Una fila por producto y precio. Abajo: total vendido, total de ganancia y la resta (lo que costó la mercancía). */
+  function profitRows(sum, settings, label) {
+    var groups = {}, order = [];
+    sum.valid.forEach(function (s) {
+      (s.items || []).forEach(function (i) {
+        var net = i.qty - (i.returned || 0);
+        if (net <= 0) return;
+        var cost = i.unitCost == null ? null : Number(i.unitCost);
+        var key = (i.productId || i.name + '|' + i.code) + '|' + i.unitPrice + '|' + cost;
+        if (!groups[key]) { groups[key] = { name: i.name, code: i.code || '', price: i.unitPrice, cost: cost, qty: 0, costUnits: 0 }; order.push(key); }
+        groups[key].qty += net;
+        groups[key].costUnits += i.qty - (i.restocked || 0);   // lo devuelto sin volver al estante también se perdió
+      });
+    });
+    var list = order.map(function (k) { return groups[k]; });
+    list.sort(function (a, b) { return a.name.localeCompare(b.name); });
+    function c(v, s) { return { v: v, s: s }; }
+    var rows = [];
+    rows.push([c(((settings && settings.name) || 'Mariposa') + ' · Ganancias del día', 'title')]);
+    if (label) rows.push([label]);
+    rows.push([]);
+    rows.push([c('Producto', 'head'), c('Código', 'head'), c('Cantidad vendida', 'head'), c('Precio de venta', 'head'), c('Total venta', 'head'), c('Ganancia', 'head')]);
+    var tQty = 0, tSale = 0, tProfit = 0, missing = 0;
+    list.forEach(function (g) {
+      var sale = round2(g.qty * g.price);
+      tQty += g.qty; tSale += sale;
+      var profit = null;
+      if (g.cost == null) missing++;
+      else { profit = round2(sale - g.costUnits * g.cost); tProfit += profit; }
+      rows.push([g.name, g.code, c(g.qty, 'int'), c(g.price, 'money'), c(sale, 'money'), profit == null ? c('Falta el costo', 'note') : c(profit, 'money')]);
+    });
+    tSale = round2(tSale); tProfit = round2(tProfit);
+    rows.push([c('TOTAL', 'bold'), '', c(tQty, 'boldint'), '', c(tSale, 'boldmoney'), c(tProfit, 'boldmoney')]);
+    rows.push([]);
+    rows.push([c('Total vendido', 'bold'), '', '', '', c(tSale, 'boldmoney')]);
+    rows.push([c('Total de ganancia', 'bold'), '', '', '', c(tProfit, 'boldmoney')]);
+    rows.push([c('Vendido − ganancia (lo que costó la mercancía)', 'bold'), '', '', '', c(round2(tSale - tProfit), 'boldmoney')]);
+    if (missing) {
+      rows.push([]);
+      rows.push([c('Ojo: ' + missing + (missing === 1 ? ' producto no tenía' : ' productos no tenían') +
+        ' el costo puesto cuando se vendió. Su venta está en el total vendido, pero su ganancia no se cuenta.', 'note')]);
+    }
+    return rows;
+  }
+  var PROFIT_WIDTHS = [46, 12, 11, 15, 15, 15];
+
+  // Baja el Excel de ganancias de un día. Devuelve false si no hubo ventas.
+  function downloadProfit(sales, settings, label, fileDate) {
+    var sum = summarize(sales);
+    if (!sum.valid.length) return false;
+    M.saveBlob('ganancias-' + (fileDate || 'dia') + '.xlsx', M.xlsx('Ganancias', profitRows(sum, settings, label), { widths: PROFIT_WIDTHS }));
+    return true;
+  }
+
   /* ------------------------------ copiar ------------------------------ */
   function copyText(t) {
     function fallback() {
@@ -512,6 +567,14 @@
       M.saveText('cierre-' + (opts.fileDate || 'dia') + '.csv', M.csv(csvRows(sum, extra)), 'text/csv;charset=utf-8');
     });
     acts.appendChild(wa); acts.appendChild(cp); acts.appendChild(pr); acts.appendChild(cs);
+    if (extra.owner) {
+      var gp = el('button', 'btn btn-primary', 'Descargar ganancias (Excel)'); gp.type = 'button';
+      gp.title = 'Lo vendido por producto: cantidad, precio de venta y ganancia';
+      gp.addEventListener('click', function () {
+        if (!downloadProfit(opts.sales, settings, label, opts.fileDate)) toast('Ese día no hay ventas.', 'bad');
+      });
+      acts.insertBefore(gp, acts.firstChild);
+    }
     card.appendChild(acts);
 
     overlay.appendChild(card);
@@ -532,5 +595,5 @@
     return { close: close };
   }
 
-  global.Cierre = { summarize: summarize, text: text, csvRows: csvRows, open: open, copyText: copyText, countBox: countBox, countOff: countOff };
+  global.Cierre = { summarize: summarize, text: text, csvRows: csvRows, profitRows: profitRows, downloadProfit: downloadProfit, open: open, copyText: copyText, countBox: countBox, countOff: countOff };
 })(window);

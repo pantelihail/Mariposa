@@ -174,7 +174,7 @@
     return '﻿' + rows.map(function (r) {
       return r.map(function (v) {
         var s = v == null ? '' : String(v);
-        if (/^[=+\-@]/.test(s)) s = "'" + s;           // evita que Excel ejecute fórmulas
+        if (/^[=+\-@]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s;           // evita que Excel ejecute fórmulas
         return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
       }).join(',');
     }).join('\r\n');
