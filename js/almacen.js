@@ -1355,6 +1355,12 @@
 
     var about = el('textarea'); about.rows = 3; about.maxLength = 600; about.value = s.about || '';
     form.appendChild(UI.field('Sobre la tienda (opcional)', about));
+    var pay = el('textarea'); pay.rows = 3; pay.maxLength = 400; pay.value = s.payInfo || '';
+    pay.placeholder = 'Por ejemplo: Efectivo en CUP o USD, o transferencia. Se paga al recoger.';
+    form.appendChild(UI.field('Cómo pagar (sale en el menú de la página)', pay));
+    var deliv = el('textarea'); deliv.rows = 3; deliv.maxLength = 400; deliv.value = s.deliveryInfo || '';
+    deliv.placeholder = 'Por ejemplo: Recogida en la tienda. Mensajería en La Habana con costo según la zona.';
+    form.appendChild(UI.field('Entregas (sale en el menú de la página)', deliv));
     var err = formError(); form.appendChild(err);
     var save = el('button', 'btn btn-primary', 'Guardar datos'); save.type = 'submit';
     var act = el('div', 'actions'); act.appendChild(save); form.appendChild(act);
@@ -1377,7 +1383,7 @@
       fGrp.setError(grpOk ? '' : 'Pega el enlace tal cual: empieza por https://chat.whatsapp.com/'); if (!grpOk) ok = false;
       if (!ok) return;
       var next = {}; for (var k in settings) next[k] = settings[k];
-      next.waGroup = gu;
+      next.waGroup = gu; next.payInfo = pay.value.trim(); next.deliveryInfo = deliv.value.trim();
       next.name = nm; next.place = place.value.trim(); next.whatsapp = nums; next.address = addr.value.trim(); next.hours = hours.value.trim();
       next.mapUrl = mu; next.currency = cur.value.trim(); next.baseCurrency = base.value; next.mnPerUsd = rt; next.about = about.value.trim();
       UI.busy(save, api.saveSettings(next).then(function () {

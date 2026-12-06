@@ -352,7 +352,8 @@
       id: r.id, code: r.code || '', name: r.name, cat: r.category_id, sub: r.sub || '',
       price: Number(r.price), desc: r.description || '',
       photoPath: r.photo || '', photo: photoUrl(r.photo),
-      visible: true, total: r.stock | 0, counted: r.counted !== false, updatedAt: r.updated_at
+      visible: true, total: r.stock | 0, counted: r.counted !== false, updatedAt: r.updated_at,
+      arrivedAt: r.arrived_at || null   // cuándo llegó (producto nuevo o entrada de mercancía)
     };
   }
   function catFromRow(r) {
@@ -404,6 +405,7 @@
       baseCurrency: d.baseCurrency === 'usd' || d.baseCurrency === 'mn' ? d.baseCurrency : '',   // moneda en que están los precios
       mnPerUsd: Number(d.mnPerUsd) > 0 ? Number(d.mnPerUsd) : 0,                                   // cuántos MN vale 1 USD
       palette: d.palette || '', about: d.about || '',
+      payInfo: d.payInfo || '', deliveryInfo: d.deliveryInfo || '',   // "Pago y entregas" en el menú de la página
       waGroup: /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]{10,40}$/.test(d.waGroup || '') ? d.waGroup : ''   // enlace del grupo de WhatsApp
     };
   }

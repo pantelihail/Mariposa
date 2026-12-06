@@ -48,6 +48,18 @@
   function total(p) { return p.total != null ? p.total | 0 : (p.store | 0) + (p.warehouse | 0); }
   // "Sin contar": está disponible pero aún no se sabe cuántas hay (no se muestra número ni se agota).
   function uncounted(p) { return p.counted === false; }
+  // "Lo nuevo": lo que llegó en los últimos 30 días y todavía hay.
+  var NEW_DAYS = 30;
+  function isNew(p) {
+    if (!p.arrivedAt) return false;
+    var t = Date.parse(p.arrivedAt);
+    return t > 0 && Date.now() - t < NEW_DAYS * 864e5;
+  }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function newProds() {
+    return prods().filter(function (p) { return isNew(p) && inStock(p); })
+      .sort(function (a, b) { return Date.parse(b.arrivedAt) - Date.parse(a.arrivedAt); });
+  }
   function inStock(p) { return uncounted(p) || total(p) > 0; }
 
   /* ---------------------------- enlaces seguros ---------------------------- */
@@ -420,8 +432,11 @@
     closeMenu();
     var t = $(targetId);
     if (!t || t.hidden) return;
-    t.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    if (focusId && $(focusId)) setTimeout(function () { $(focusId).focus({ preventScroll: true }); }, 450);
+    // Después de cerrar: el navegador devuelve el foco al botón del menú y movería la página arriba.
+    setTimeout(function () {
+      t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (focusId && $(focusId)) setTimeout(function () { $(focusId).focus({ preventScroll: true }); }, 450);
+    }, 30);
   }
   function menuItem(text, sub, onClick) {
     var b = el('button', 'mitem');
@@ -445,6 +460,8 @@
     // Categorías: para ir directo a lo que buscas
     if (cats().length) {
       var sc = menuSection('Categorías');
+      var nn = newProds().length;
+      if (nn) sc.appendChild(menuItem('Lo nuevo', plural(nn, 'producto acaba de llegar', 'productos acaban de llegar'), function () { selectCat('new'); menuGo('listTitle'); }));
       sc.appendChild(menuItem('Ver todo', null, function () { selectCat('all'); menuGo('listTitle'); }));
       cats().forEach(function (c) {
         sc.appendChild(menuItem(c.name, null, function () { selectCat(c.id); menuGo('listTitle'); }));
@@ -457,6 +474,13 @@
     if (api && api.signup) sh.appendChild(menuItem('Entérate de lo nuevo', 'Te avisamos cuando entre mercancía', function () { menuGo('join', 'jEmail'); }));
     if (S().about) sh.appendChild(el('p', 'mtext', S().about));
     if (sh.childNodes.length > 1) body.appendChild(sh);
+
+    if (S().payInfo || S().deliveryInfo) {
+      var sp = menuSection('Pago y entregas');
+      if (S().payInfo) { sp.appendChild(el('p', 'mlabel', 'Cómo pagar')); sp.appendChild(el('p', 'mtext', S().payInfo)); }
+      if (S().deliveryInfo) { sp.appendChild(el('p', 'mlabel', 'Entregas')); sp.appendChild(el('p', 'mtext', S().deliveryInfo)); }
+      body.appendChild(sp);
+    }
 
     var WA = waNumbers();
     if (S().waGroup || WA.length) {
@@ -475,6 +499,42 @@
       if (S().address) sv.appendChild(extLink('btn mbtn', 'Abrir en el mapa', mapHref()));
       body.appendChild(sv);
     }
+
+    if (!isInstalled()) {
+      var si = menuSection('En tu teléfono');
+      si.appendChild(menuItem('Instalar la tienda como app', 'Queda un icono en tu pantalla, como cualquier app', installApp));
+      body.appendChild(si);
+    }
+  }
+
+  /* ------------------------------ instalar como app ------------------------------ */
+  var installEvt = null;
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; });
+  window.addEventListener('appinstalled', function () { installEvt = null; renderMenu(); });
+  function isInstalled() {
+    return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+  }
+  function installApp() {
+    if (installEvt) {
+      var ev = installEvt; installEvt = null;
+      closeMenu();
+      ev.prompt();
+      return;
+    }
+    // Sin el aviso automático (iPhone, o el navegador ya lo ofreció): explicamos cómo hacerlo a mano.
+    var ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var body = $('menuBody');
+    var old = body.querySelector('.install-help');
+    if (old) { old.remove(); return; }
+    var box = el('div', 'install-help');
+    var ol = el('ol', 'install-steps');
+    (ios
+      ? ['Abre esta página en Safari.', 'Toca el botón Compartir (el cuadrado con la flecha hacia arriba).', 'Elige «Añadir a pantalla de inicio» y toca «Añadir».']
+      : ['Toca los tres puntos ⋮ del navegador, arriba a la derecha.', 'Elige «Instalar aplicación» o «Añadir a pantalla de inicio».', 'Confirma. Aparece el icono de Mariposa en tu teléfono.']
+    ).forEach(function (t) { ol.appendChild(el('li', null, t)); });
+    box.appendChild(ol);
+    body.lastChild.appendChild(box);
+    box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
   function openMenu() {
     closePops();
@@ -533,7 +593,7 @@
     for (var i = 0; i < btns.length; i++) {
       btns[i].setAttribute('aria-pressed', String(btns[i].getAttribute('data-id') === view.cat));
     }
-    $('listTitle').textContent = view.cat === 'all' ? 'Productos' : catById(view.cat).name;
+    $('listTitle').textContent = view.cat === 'all' ? 'Productos' : view.cat === 'new' ? 'Lo nuevo' : catById(view.cat).name;
     $('seeAll').hidden = view.cat === 'all';
   }
   function syncSubs() {
@@ -543,7 +603,7 @@
     }
   }
   function renderPhrase() {
-    var phrase = view.cat === 'all' ? '' : (catById(view.cat).phrase || '');
+    var phrase = view.cat === 'all' ? '' : view.cat === 'new' ? 'Lo que acaba de llegar a la tienda.' : (catById(view.cat).phrase || '');
     $('sub').textContent = phrase;
     $('sub').hidden = !phrase;
   }
@@ -602,7 +662,7 @@
   function renderChips() {
     var box = $('chips');
     box.textContent = '';
-    if (view.cat !== 'all' && !cats().some(function (c) { return c.id === view.cat; })) view.cat = 'all';
+    if (view.cat !== 'all' && view.cat !== 'new' && !cats().some(function (c) { return c.id === view.cat; })) view.cat = 'all';
     cats().forEach(function (c) {
       var n = prods().filter(function (p) { return p.cat === c.id; }).length;
       var b = el('button', 'cat-btn');
@@ -649,6 +709,7 @@
       tile.appendChild(code);
     }
     if (out) tile.appendChild(el('span', 'badge', 'Agotado'));
+    else if (isNew(p)) tile.appendChild(el('span', 'badge badge-new', 'Nuevo'));
     art.appendChild(tile);
 
     var meta = el('div', 'meta');
@@ -678,7 +739,8 @@
 
   function renderGrid() {
     var q = fold(view.q.trim());
-    var list = prods().filter(function (p) {
+    var list = (view.cat === 'new' ? newProds() : prods()).filter(function (p) {
+      if (view.cat === 'new') return !q || fold(p.name + ' ' + p.desc + ' ' + p.code).indexOf(q) !== -1;
       if (view.cat !== 'all' && p.cat !== view.cat) return false;
       if (view.cat !== 'all' && view.sub !== 'all' && p.sub !== view.sub) return false;
       if (!q) return true;

@@ -484,3 +484,7 @@ html.menu-open { overflow: hidden; }
 .mitem-s { font-size: 0.82rem; color: var(--muted); line-height: 1.35; }
 .mtext { margin: 0 0 6px; font-size: 0.9rem; line-height: 1.5; overflow-wrap: anywhere; }
 .mbtn { width: 100%; margin-top: 6px; text-decoration: none; justify-content: center; }
+.badge-new { background: var(--cta); color: var(--cta-ink); border-color: var(--cta); font-weight: 600; }
+.mlabel { margin: 6px 0 0; font-weight: 600; font-size: 0.9rem; }
+.install-help { margin-top: 8px; padding: 14px 16px; border-radius: 12px; background: var(--tile); }
+.install-steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 0.9rem; line-height: 1.45; }
