@@ -1363,6 +1363,7 @@
      AJUSTES
      ------------------------------------------------------------------ */
   var SECTIONS = [
+    ['push', 'Avisos en el teléfono', 'Que te llegue un aviso cuando el dependiente haga el cierre'],
     ['cats', 'Categorías', 'Cómo se agrupan los productos en la tienda'],
     ['store', 'Datos de la tienda', 'Nombre, WhatsApp, grupo, dirección, moneda y tasa'],
     ['cust', 'Clientes apuntados', 'Quién quiere enterarse de lo nuevo'],
@@ -1388,7 +1389,73 @@
   function openSettings() {
     setState.draftCats = null;
     renderCats(); renderStoreForm(); renderCopies();
-    loadTeam(); loadMfa(); loadCustomers();
+    loadTeam(); loadMfa(); loadCustomers(); renderPush();
+  }
+
+  /* ---------- Avisos en el teléfono (Web Push) ---------- */
+  var VAPID_PUBLIC = 'BFgwfhy6Mlp2wzUT4n9w3qlLAcRQsPuNz3pkjbaLXXJsEm3HO2r85WGTy6b5y7OvtffkT30uyL9Z73DxWApbv2Q';
+  function b64uBytes(s) {
+    var b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), a = new Uint8Array(b.length);
+    for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+    return a;
+  }
+  function pushSupported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && location.protocol === 'https:'; }
+
+  function renderPush() {
+    var box = ui.sb.push; UI.clear(box);
+    box.appendChild(el('p', 'hint', 'Actívalo en cada teléfono o computadora donde quieras recibir el aviso. Cuando el dependiente guarde el cuadre de caja, te llega una notificación; al tocarla se abre el cierre y se baja el Excel de ganancias.'));
+    if (!pushSupported()) {
+      box.appendChild(el('p', 'err', 'Este navegador no permite avisos. Prueba abriendo la página en Chrome.'));
+      return;
+    }
+    var st = el('p', 'hint'); box.appendChild(st);
+    var row = el('div', 'actions'); box.appendChild(row);
+    var on = el('button', 'btn btn-primary', 'Activar avisos en este teléfono'); on.type = 'button';
+    var test = el('button', 'btn', 'Enviar aviso de prueba'); test.type = 'button';
+    var off = el('button', 'btn btn-quiet', 'Desactivar aquí'); off.type = 'button';
+    row.appendChild(on); row.appendChild(test); row.appendChild(off);
+
+    function show(sub) {
+      var perm = Notification.permission;
+      if (perm === 'denied') {
+        st.textContent = 'Los avisos están bloqueados para esta página. Ábrelos en los ajustes del navegador (el candado junto a la dirección → Notificaciones → Permitir) y vuelve aquí.';
+        st.className = 'err';
+      } else {
+        st.textContent = sub ? 'Activados en este teléfono.' : 'Todavía no están activados en este teléfono.';
+        st.className = 'hint';
+      }
+      on.hidden = !!sub; test.hidden = !sub; off.hidden = !sub;
+    }
+    function current() {
+      return navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); });
+    }
+    current().then(function (sub) {
+      show(sub);
+      if (sub) api.pushSubscribe(sub.toJSON()).then(null, function () {});   // por si se borró en el servidor
+    }, function () { show(null); });
+
+    on.addEventListener('click', function () {
+      UI.busy(on, Notification.requestPermission().then(function (perm) {
+        if (perm !== 'granted') { show(null); throw new Error('perm'); }
+        return navigator.serviceWorker.ready;
+      }).then(function (reg) {
+        return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(VAPID_PUBLIC) });
+      }).then(function (sub) {
+        return api.pushSubscribe(sub.toJSON()).then(function () { show(sub); UI.toast('Avisos activados. Toca «Enviar aviso de prueba».', 'ok'); });
+      }).then(null, function (e) {
+        if (e && e.message === 'perm') return;
+        UI.toast('No se pudieron activar los avisos en este teléfono' + (e && e.name ? ' (' + e.name + ')' : '') + '.', 'bad');
+      }));
+    });
+    test.addEventListener('click', function () {
+      UI.busy(test, api.pushSend('test').then(function (r) {
+        if (r.sent) UI.toast('Aviso enviado a ' + plural(r.sent, 'aparato', 'aparatos') + '. Debería llegarte en unos segundos.', 'ok');
+        else UI.toast('No se pudo entregar el aviso' + (r.errors && r.errors.length ? ' (' + r.errors[0] + ')' : '') + '.', 'bad');
+      }, function (e) { UI.toast(M.errorText(M.toError(e)), 'bad'); }));
+    });
+    off.addEventListener('click', function () {
+      UI.busy(off, current().then(function (sub) { return sub ? sub.unsubscribe() : null; }).then(function () { show(null); UI.toast('Avisos desactivados en este teléfono.', 'ok'); }));
+    });
   }
 
   /* ---------- Categorías ---------- */

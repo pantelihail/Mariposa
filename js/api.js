@@ -643,6 +643,17 @@
         }).then(returnResult);
       },
       // Cuadre de caja. c: { id, day: 'YYYY-MM-DD', from: ISO, to: ISO, counted: {cash_mn, cash_usd, transfer}, note }
+      /* ---- avisos al teléfono de la dueña (Web Push) ---- */
+      pushSubscribe: function (sub) {           // sub: PushSubscription.toJSON()
+        var k = (sub && sub.keys) || {};
+        return rpc('push_subscribe', { p_endpoint: sub.endpoint, p_p256dh: k.p256dh || '', p_auth: k.auth || '', p_device: (navigator.userAgent || '').slice(0, 190) });
+      },
+      pushSend: function (kind) {               // kind: 'test' (dueña) o 'cierre' (al guardar el cuadre)
+        return sb.functions.invoke('avisar', { body: { kind: kind } }).then(function (r) {
+          if (r.error) throw new MariposaError('network');
+          return r.data || {};
+        });
+      },
       saveCashCount: function (c) {
         return rpc('save_cash_count', { p_id: c.id, p_day: c.day, p_from: c.from, p_to: c.to, p_counted: c.counted, p_note: c.note || '' })
           .then(function (d) { return { id: d.id, duplicate: !!d.duplicate, expected: d.expected || {}, counted: d.counted || {} }; });

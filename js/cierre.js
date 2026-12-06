@@ -480,6 +480,7 @@
           var rec = { id: res.id, at: new Date().toISOString(), seller: cu.seller || '', day: cu.day, expected: res.expected, counted: res.counted, note: nt.value.trim() };
           saved(rec);
           if (onSaved) onSaved(rec);
+          if (cu.api.pushSend) cu.api.pushSend('cierre').then(null, function () { /* el aviso no es imprescindible */ });
         }, function (e) {
           go.disabled = false; go.textContent = 'Guardar cuadre';
           err.textContent = M.errorText(M.toError(e)); err.hidden = false;
