@@ -47,7 +47,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;700&family=Montserrat:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="css/tienda.css?v=17">
+<link rel="stylesheet" href="css/tienda.css?v=18">
 </head>
 <body>
 <div class="banner" id="banner" role="status" hidden><div class="wrap" id="bannerText"></div></div>
@@ -60,6 +60,11 @@
         <span>Menú</span>
       </button>
       <span class="sep" id="sep" aria-hidden="true" hidden></span>
+      <button class="wa-round top-cart" id="topCart" type="button" aria-haspopup="dialog" aria-label="Mi pedido (carrito)" hidden>
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 8h14l-1.2 11.2a1 1 0 0 1-1 .8H7.2a1 1 0 0 1-1-.8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span class="wa-label" aria-hidden="true">Mi pedido</span>
+        <span class="tc-n" id="topCartN" aria-hidden="true" hidden></span>
+      </button>
       <button class="wa-round" id="waBtn" type="button" aria-expanded="false" aria-controls="waPop" aria-label="Escribir por WhatsApp" hidden>
         <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H10l-4 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
         <span class="wa-label" aria-hidden="true">WhatsApp</span>
@@ -166,7 +171,7 @@
 <noscript><p class="noscript">Esta página necesita JavaScript para mostrar el catálogo. Actívalo en tu navegador.</p></noscript>
 <script src="config.js"></script>
 <script src="js/guard.js"></script>
-<script src="js/api.js?v=17"></script>
-<script src="js/tienda.js?v=17"></script>
+<script src="js/api.js?v=18"></script>
+<script src="js/tienda.js?v=18"></script>
 </body>
 </html>

@@ -48,8 +48,8 @@
   function total(p) { return p.total != null ? p.total | 0 : (p.store | 0) + (p.warehouse | 0); }
   // "Sin contar": está disponible pero aún no se sabe cuántas hay (no se muestra número ni se agota).
   function uncounted(p) { return p.counted === false; }
-  // "Lo nuevo": lo que llegó en los últimos 30 días y todavía hay.
-  var NEW_DAYS = 30;
+  // "Lo nuevo": lo que llegó en los últimos 15 días y todavía hay.
+  var NEW_DAYS = 15;
   function isNew(p) {
     if (!p.arrivedAt) return false;
     var t = Date.parse(p.arrivedAt);
@@ -233,6 +233,11 @@
   function renderCart() {
     var bar = $('cartbar');
     var n = cartCount(), show = n > 0 && cartEnabled();
+    // Botón del carrito arriba, junto a WhatsApp: siempre a mano, con cuántas unidades llevas.
+    var tc = $('topCart'), tn = $('topCartN');
+    tc.hidden = !cartEnabled();
+    tn.hidden = !n; tn.textContent = n > 99 ? '99+' : String(n);
+    tc.setAttribute('aria-label', n ? 'Mi pedido: ' + (n === 1 ? '1 unidad' : n + ' unidades') : 'Mi pedido (vacío)');
     bar.hidden = !show;
     document.body.classList.toggle('has-cart', show);
     if (show) {
@@ -272,7 +277,7 @@
     var h = el('h2', 'sheet-title', 'Tu pedido'); h.id = 'cartTitle';
     var x = el('button', 'sheet-x', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Cerrar');
     head.appendChild(h); head.appendChild(x); card.appendChild(head);
-    card.appendChild(el('p', 'sheet-hint', 'Esto no reserva los productos: te escribimos por WhatsApp para confirmar que hay y cómo recogerlos. Los precios y las cantidades pueden cambiar.'));
+    card.appendChild(el('p', 'sheet-hint', 'Esto no reserva los productos: te escribimos por WhatsApp para confirmar que hay y si lo recoges o te lo enviamos. Los precios y las cantidades pueden cambiar.'));
     var note = el('p', 'sheet-warn'); note.hidden = true; note.setAttribute('role', 'status'); card.appendChild(note);
     var lines = el('ul', 'cart-lines'); card.appendChild(lines);
     var tot = el('div', 'cart-total'); card.appendChild(tot);
@@ -321,7 +326,7 @@
   }
   // Mientras el pedido está abierto, lo de atrás no se puede tocar ni leer con el lector de pantalla.
   function setBehindInert(on) {
-    var sel = ['.banner', '.head', '.cats', 'main', '.how', '.cartbar', '.note'];
+    var sel = ['.banner', '.head', '.cats', 'main', '.how', '.join', '.cartbar', '.note'];
     sel.forEach(function (q) {
       var n = document.querySelectorAll(q);
       for (var i = 0; i < n.length; i++) { if (on) n[i].setAttribute('inert', ''); else n[i].removeAttribute('inert'); }
@@ -386,6 +391,11 @@
   }
 
   $('cartBtn').addEventListener('click', openCart);
+  $('topCart').addEventListener('click', function () {
+    closePops();
+    if (cartOrder.length) openCart();
+    else toast('Tu pedido está vacío. Toca «Agregar» en lo que te guste.');
+  });
   loadCart();
 
   /* ------------------------------ encabezado ------------------------------ */
