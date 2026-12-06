@@ -227,7 +227,7 @@
   function renderInv() { renderStats(); renderChips(); renderList(); renderTabCount(); }
 
   function renderTabCount() {
-    var n = products.filter(function (p) { return statusOf(p) !== 'ok'; }).length;
+    var n = products.filter(function (p) { var s = statusOf(p); return s === 'out' || s === 'low'; }).length;
     var b = ui.tabBtns.inv;
     b.textContent = 'Inventario';
     if (n > 0) { var c = el('span', 'count', String(n)); c.title = 'Agotados o con pocas unidades'; b.appendChild(c); }
@@ -347,13 +347,18 @@
     if (cp != null) body.appendChild(el('div', 'acost num', 'Costo ' + fmt(cp) + ' · gana ' + fmt(round2(p.price - cp))));
     li.appendChild(body);
 
+    var nc0 = p.counted === false;
     var q = el('div', 'aqty');
-    q.appendChild(qtyBlock('En tienda', p.store, 'q-store'));
-    q.appendChild(qtyBlock('En almacén', p.warehouse, 'q-wh'));
+    q.appendChild(qtyBlock('En tienda', nc0 ? '—' : p.store, 'q-store'));
+    q.appendChild(qtyBlock('En almacén', nc0 ? '—' : p.warehouse, 'q-wh'));
     li.appendChild(q);
 
     var act = el('div', 'aact');
-    var bIn = el('button', 'btn btn-sm btn-primary', '+ Entrada'); bIn.type = 'button';
+    var bCount = el('button', 'btn btn-sm' + (nc0 ? ' btn-primary' : ''), 'Contar'); bCount.type = 'button';
+    bCount.title = 'Escribir cuántas hay en la tienda y en el almacén';
+    bCount.addEventListener('click', function () { countDialog(p); });
+    if (nc0) act.appendChild(bCount);
+    var bIn = el('button', 'btn btn-sm' + (nc0 ? '' : ' btn-primary'), '+ Entrada'); bIn.type = 'button';
     bIn.addEventListener('click', function () { stockDialog('entry', p); });
     var bTr = el('button', 'btn btn-sm', 'Pasar a tienda'); bTr.type = 'button';
     bTr.addEventListener('click', function () { stockDialog('transfer', p, 'store'); });
@@ -361,7 +366,8 @@
     bAd.addEventListener('click', function () { stockDialog('adjust', p); });
     var bEd = el('button', 'btn btn-sm btn-quiet', 'Editar'); bEd.type = 'button';
     bEd.addEventListener('click', function () { productForm(p); });
-    act.appendChild(bIn); act.appendChild(bTr); act.appendChild(bAd); act.appendChild(bEd);
+    if (nc0) act.appendChild(bEd);
+    else { act.appendChild(bIn); act.appendChild(bTr); act.appendChild(bAd); act.appendChild(bEd); }
 
     var more = el('details', 'more');
     more.appendChild(el('summary', 'btn btn-sm btn-quiet', 'Más'));
@@ -384,6 +390,7 @@
         catalogSig = ''; indexData(); renderInv(); UI.toast('Producto eliminado.', 'ok');
       }, fail));
     });
+    if (!nc0) { bCount.className = 'btn btn-sm btn-quiet btn-block'; bCount.textContent = 'Contar (poner cantidades exactas)'; menu.appendChild(bCount); }
     menu.appendChild(bHist); menu.appendChild(bVis); menu.appendChild(bDel);
     more.appendChild(menu);
     act.appendChild(more);
@@ -522,6 +529,36 @@
       }, function (er) { err.show(M.errorText(M.toError(er))); }));
     });
     UI.modal.open(titles[kind], form);
+  }
+
+  /* ---------- Contar: cuántas hay en tienda y en almacén, de una vez ---------- */
+  function countDialog(p) {
+    var nc = p.counted === false;
+    var form = el('form'); form.noValidate = true;
+    form.appendChild(prodLine(p));
+    form.appendChild(el('p', 'hint', nc
+      ? 'Cuenta lo que hay y escribe los dos números. Si en un sitio no hay ninguno, pon 0.'
+      : 'Ahora dice: en tienda ' + p.store + ' · en almacén ' + p.warehouse + '. Escribe lo que contaste y se corrige.'));
+    var qs = UI.input('text', nc ? '' : String(p.store), 7); qs.inputMode = 'numeric';
+    var qw = UI.input('text', nc ? '' : String(p.warehouse), 7); qw.inputMode = 'numeric';
+    var fS = UI.field('En la tienda', qs), fW = UI.field('En el almacén', qw);
+    var r = el('div', 'row2'); r.appendChild(fS); r.appendChild(fW); form.appendChild(r);
+    var err = formError(); form.appendChild(err);
+    var btns = buttonsRow('Guardar'); form.appendChild(btns.box);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault(); err.show('');
+      var s = parseWhole(qs.value.trim() === '' ? '0' : qs.value), w = parseWhole(qw.value.trim() === '' ? '0' : qw.value);
+      fS.setError(s === null ? 'Escribe un número entero (0 o más).' : '');
+      fW.setError(w === null ? 'Escribe un número entero (0 o más).' : '');
+      if (s === null || w === null) return;
+      UI.busy(btns.go, api.stockCount(p.id, s, w).then(function (res) {
+        p.store = res.store; p.warehouse = res.warehouse; p.counted = true;
+        catalogSig = ''; renderInv(); UI.modal.close();
+        UI.toast('Guardado. En tienda ' + res.store + ' · En almacén ' + res.warehouse + '.', 'ok');
+      }, function (er) { err.show(M.errorText(M.toError(er))); }));
+    });
+    UI.modal.open('Contar', form);
+    setTimeout(function () { try { qs.focus(); } catch (x) {} }, 50);
   }
 
   /* ---------- Historial de un producto ---------- */

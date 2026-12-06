@@ -685,6 +685,9 @@
       stockAdjust: function (productId, location, delta, note) { // location: 'store' | 'warehouse'
         return rpc('stock_adjust', { p_product_id: productId, p_location: location, p_delta: delta, p_note: note || '' }).then(stockOut);
       },
+      stockCount: function (productId, store, warehouse, note) { // cantidades exactas tras contar
+        return rpc('stock_count', { p_product_id: productId, p_store: store, p_warehouse: warehouse, p_note: note || '' }).then(stockOut);
+      },
       listMovements: function (opts) {
         opts = opts || {};
         var q = sb.from('stock_movements').select('*').order('created_at', { ascending: false }).limit(opts.limit || 200);

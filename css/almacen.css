@@ -224,8 +224,9 @@ button.stat-btn.stat-warn .stat-sub::after { content: ' · toca para ver la list
 
 /* En pantallas angostas las 4 pestañas deben verse completas */
 @media (max-width: 480px) {
-  .atabs .tab { padding-left: 6px; padding-right: 6px; font-size: 0.84rem; min-width: 0; }
-  .atabs .tab .count { margin-left: 4px; padding: 1px 6px; }
+  .atabs .tab { position: relative; padding-left: 4px; padding-right: 4px; font-size: 0.82rem; min-width: 0; white-space: nowrap; }
+  /* el aviso va como globito en la esquina: así no empuja ni tapa la pestaña de al lado */
+  .atabs .tab .count { position: absolute; top: 2px; right: 2px; margin: 0; padding: 0 5px; font-size: 0.62rem; line-height: 1.5; }
 }
 
 /* ---------- Devoluciones y cuadre en el informe de ventas ---------- */
