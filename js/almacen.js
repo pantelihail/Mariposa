@@ -426,6 +426,7 @@
     UI.armConfirm(bDel, 'Toca otra vez para eliminar', function () {
       UI.busy(bDel, api.deleteProduct(p.id).then(function () {
         if (p.photoPath) api.removePhoto(p.photoPath);
+        (p.photosPaths || []).forEach(function (x) { api.removePhoto(x); });
         products = products.filter(function (x) { return x.id !== p.id; });
         delete priv[p.id];
         catalogSig = ''; indexData(); renderInv(); UI.toast('Producto eliminado.', 'ok');
@@ -704,7 +705,12 @@
     var cur = p || { id: '', name: '', code: '', cat: (view.cat !== 'all' && catById[view.cat]) ? view.cat : categories[0].id,
                      sub: '', price: 0, desc: '', photoPath: '', photo: '', visible: true, store: 0, warehouse: 0 };
     var urls = [];
-    var newBlob = null, removeOld = false;
+    var MAX_PICS = 7;   // 1 principal + 6 extra
+    // Fotos del producto: la primera es la principal. {path, url} si ya está subida, {blob, url} si es nueva.
+    var gal = [];
+    if (cur.photoPath) gal.push({ path: cur.photoPath, url: cur.photo });
+    (cur.photosPaths || []).forEach(function (x, i) { gal.push({ path: x, url: (cur.photos || [])[i] || '' }); });
+    var oldPaths = gal.map(function (g) { return g.path; });
     var form = el('form'); form.noValidate = true;
 
     var name = UI.input('text', cur.name, 80);
@@ -770,31 +776,56 @@
     var fDesc = UI.field('Descripción (opcional)', desc, 'Se ve en la página de la tienda.');
     form.appendChild(fDesc);
 
-    // Foto
-    var prev = el('div', 'photo-prev');
-    function showPhoto(url) {
-      UI.clear(prev);
-      if (safeImg(url)) { var im = el('img'); im.src = url; im.alt = 'Foto del producto'; prev.appendChild(im); }
-      else prev.appendChild(el('span', 'muted', 'Sin foto'));
+    // Fotos (varias): la primera es la que sale en el catálogo
+    var galBox = el('div', 'gal');
+    var file = el('input'); file.type = 'file'; file.accept = 'image/jpeg,image/png,image/webp'; file.multiple = true;
+    file.hidden = true;
+    var addLbl = el('button', 'btn btn-sm gal-add', '+ Añadir fotos'); addLbl.type = 'button';
+    addLbl.addEventListener('click', function () { file.click(); });
+    var fFile = UI.field('Fotos', galBox, 'La primera es la principal: la que se ve en el catálogo. Las demás salen con las flechitas. Hasta ' + MAX_PICS + '.');
+    form.appendChild(fFile);
+    function drawGal() {
+      UI.clear(galBox);
+      gal.forEach(function (g, i) {
+        var it = el('div', 'gal-it' + (i === 0 ? ' main' : ''));
+        var ph = el('div', 'gal-ph');
+        if (safeImg(g.url)) { var im = el('img'); im.src = g.url; im.alt = 'Foto ' + (i + 1); ph.appendChild(im); }
+        else ph.appendChild(el('span', 'muted', 'Foto'));
+        if (i === 0) ph.appendChild(el('span', 'gal-tag', 'Principal'));
+        it.appendChild(ph);
+        var acts = el('div', 'gal-acts');
+        if (i > 0) {
+          var mk = el('button', 'btn btn-sm btn-quiet', '★ Principal'); mk.type = 'button';
+          mk.setAttribute('aria-label', 'Poner la foto ' + (i + 1) + ' como principal');
+          mk.addEventListener('click', function () { gal.unshift(gal.splice(i, 1)[0]); drawGal(); });
+          acts.appendChild(mk);
+        }
+        var x = el('button', 'btn btn-sm btn-quiet', 'Quitar'); x.type = 'button';
+        x.setAttribute('aria-label', 'Quitar la foto ' + (i + 1));
+        x.addEventListener('click', function () { gal.splice(i, 1); drawGal(); });
+        acts.appendChild(x);
+        it.appendChild(acts);
+        galBox.appendChild(it);
+      });
+      if (gal.length < MAX_PICS) galBox.appendChild(addLbl);
+      galBox.appendChild(file);
     }
-    showPhoto(cur.photo);
-    var file = el('input'); file.type = 'file'; file.accept = 'image/jpeg,image/png,image/webp';
-    var fFile = UI.field('Foto', file, 'Se reduce sola para que la página cargue rápido.');
-    var rm = el('button', 'btn btn-sm btn-quiet', 'Quitar foto'); rm.type = 'button'; rm.hidden = !cur.photoPath;
-    var photoBox = el('div', 'photo-box'); photoBox.appendChild(prev);
-    var side = el('div', 'photo-side'); side.appendChild(fFile); side.appendChild(rm); photoBox.appendChild(side);
-    form.appendChild(photoBox);
+    drawGal();
     file.addEventListener('change', function () {
-      var f = file.files && file.files[0]; fFile.setError('');
-      if (!f) return;
-      if (!/^image\/(jpeg|png|webp)$/.test(f.type)) { fFile.setError('Usa una foto JPG, PNG o WebP.'); file.value = ''; return; }
-      M.shrinkImage(f, 900, 0.82).then(function (blob) {
-        newBlob = blob; removeOld = false;
-        var u = URL.createObjectURL(blob); urls.push(u); showPhoto(u); rm.hidden = false;
-      }, function () { fFile.setError('No se pudo leer esa foto. Prueba con otra.'); file.value = ''; });
-    });
-    rm.addEventListener('click', function () {
-      newBlob = null; removeOld = true; file.value = ''; showPhoto(''); rm.hidden = true;
+      var fs = Array.prototype.slice.call(file.files || []); fFile.setError('');
+      file.value = '';
+      if (!fs.length) return;
+      var room = MAX_PICS - gal.length;
+      if (fs.length > room) fFile.setError('Solo caben ' + MAX_PICS + ' fotos; se añadieron las primeras ' + room + '.');
+      fs.slice(0, room).reduce(function (chain, f) {
+        return chain.then(function () {
+          if (!/^image\/(jpeg|png|webp)$/.test(f.type)) { fFile.setError('Usa fotos JPG, PNG o WebP.'); return; }
+          return M.shrinkImage(f, 900, 0.82).then(function (blob) {
+            var u = URL.createObjectURL(blob); urls.push(u);
+            gal.push({ blob: blob, url: u }); drawGal();
+          }, function () { fFile.setError('No se pudo leer una de las fotos. Prueba con otra.'); });
+        });
+      }, Promise.resolve());
     });
 
     var stIn = null, whIn = null, fSt = null, fWh = null;
@@ -835,14 +866,22 @@
       }
       if (!ok) return;
       var cd = code.value.trim() || (isNew ? M.nextCode(products, catName(catSel.value)) : '');
-      var chain = newBlob ? api.uploadPhoto(newBlob) : Promise.resolve(null);
-      UI.busy(btns.go, chain.then(function (up) {
+      // Se suben las fotos nuevas una a una; luego se guarda el producto con todas en orden.
+      var uploaded = [];
+      var chain = gal.reduce(function (c, g) {
+        return c.then(function () {
+          if (!g.blob) return;
+          return api.uploadPhoto(g.blob).then(function (up) { g.path = up.path; delete g.blob; uploaded.push(up.path); });
+        });
+      }, Promise.resolve());
+      UI.busy(btns.go, chain.then(function () {
+        var paths = gal.map(function (g) { return g.path; }).filter(Boolean);
         var rec = { id: isNew ? '' : p.id, name: nm, code: cd, cat: catSel.value, sub: subSel.value, price: pr, desc: desc.value.trim(),
-                    photoPath: up ? up.path : (removeOld ? '' : cur.photoPath), visible: chk.checked, store: st, warehouse: wh };
+                    photoPath: paths[0] || '', photosPaths: paths.slice(1), visible: chk.checked, store: st, warehouse: wh };
         return api.saveProduct(rec).then(function (saved) {
-          if (cur.photoPath && (up || removeOld)) api.removePhoto(cur.photoPath);
+          oldPaths.forEach(function (x) { if (paths.indexOf(x) === -1) api.removePhoto(x); });   // las que quitaste
           return saved;
-        }, function (er) { if (up) api.removePhoto(up.path); throw er; });
+        }, function (er) { uploaded.forEach(function (x) { api.removePhoto(x); }); throw er; });
       }).then(function (saved) {
         // El costo se guarda aparte. Si falla, el producto ya quedó guardado: se avisa para volver a intentarlo.
         var changed = privLoaded && (costV !== (pv0.cost != null ? pv0.cost : null) || reV !== (pv0.reorderAt != null ? pv0.reorderAt : null));

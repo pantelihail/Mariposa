@@ -681,6 +681,7 @@
           code: p.code || '', name: p.name, category_id: p.cat, sub: p.sub || null, price: p.price,
           description: p.desc || '', photo: p.photoPath || null, visible: p.visible !== false
         };
+        if (Array.isArray(p.photosPaths)) row.photos = p.photosPaths.slice(0, 6);   // fotos extra
         if (p.id) return run(sb.from('products').update(row).eq('id', p.id).select().single()).then(prodFromRow);
         row.stock_store = p.store | 0; row.stock_warehouse = p.warehouse | 0;
         return run(sb.from('products').insert(row).select().single()).then(prodFromRow);

@@ -48,7 +48,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;700&family=Montserrat:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="css/tienda.css?v=21">
+<link rel="stylesheet" href="css/tienda.css?v=22">
 </head>
 <body>
 <div class="banner" id="banner" role="status" hidden><div class="wrap" id="bannerText"></div></div>
@@ -163,16 +163,15 @@
 </dialog>
 
 <dialog class="viewer" id="viewer" aria-label="Fotos del producto">
-  <div class="viewer-top">
-    <p class="viewer-name" id="viewerName"></p>
-    <button class="viewer-x" id="viewerClose" type="button" aria-label="Cerrar">✕</button>
-  </div>
   <div class="viewer-stage" id="viewerStage">
     <img id="viewerImg" alt="">
     <button class="vnav vprev" id="viewerPrev" type="button" aria-label="Foto anterior"><span aria-hidden="true">‹</span></button>
     <button class="vnav vnext" id="viewerNext" type="button" aria-label="Foto siguiente"><span aria-hidden="true">›</span></button>
+    <span class="tdots vdots" id="viewerDots" aria-hidden="true"></span>
+    <button class="viewer-x" id="viewerClose" type="button" aria-label="Cerrar">✕</button>
   </div>
-  <p class="viewer-count" id="viewerCount" aria-live="polite"></p>
+  <p class="viewer-name" id="viewerName"></p>
+  <p class="sr" id="viewerCount" aria-live="polite"></p>
 </dialog>
 
 <div class="cartbar" id="cartbar" hidden><div class="wrap"><button class="cartbar-btn" id="cartBtn" type="button" aria-haspopup="dialog"></button></div></div>
@@ -185,7 +184,7 @@
 <noscript><p class="noscript">Esta página necesita JavaScript para mostrar el catálogo. Actívalo en tu navegador.</p></noscript>
 <script src="config.js"></script>
 <script src="js/guard.js"></script>
-<script src="js/api.js?v=21"></script>
-<script src="js/tienda.js?v=21"></script>
+<script src="js/api.js?v=22"></script>
+<script src="js/tienda.js?v=22"></script>
 </body>
 </html>

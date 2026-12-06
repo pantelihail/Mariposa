@@ -248,3 +248,15 @@ button.stat-btn.stat-warn .stat-sub::after { content: ' · toca para ver la list
 .cust-who { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .cust-name { font-weight: 600; }
 .cust-wa { color: var(--accent); font-size: 0.86rem; text-underline-offset: 3px; }
+
+/* Varias fotos por producto */
+.gal { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.gal-it { width: 104px; display: grid; gap: 4px; }
+.gal-ph { position: relative; width: 104px; height: 104px; border-radius: 12px; overflow: hidden; background: var(--surface); border: 1px solid var(--line); display: grid; place-items: center; font-size: 0.8rem; }
+.gal-it.main .gal-ph { border: 2px solid var(--accent); }
+.gal-ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gal-tag { position: absolute; left: 6px; bottom: 6px; padding: 3px 7px; border-radius: 6px; background: var(--accent); color: var(--accent-ink); font-size: 0.68rem; font-weight: 600; }
+.gal-acts { display: flex; flex-wrap: wrap; gap: 2px; }
+.gal-acts .btn { min-height: 34px; padding: 0 8px; font-size: 0.78rem; }
+.gal-add { width: 104px; height: 104px; border-style: dashed; white-space: normal; text-align: center; }
+@media (max-width: 480px) { .gal-it, .gal-ph, .gal-add { width: 92px; } .gal-ph, .gal-add { height: 92px; } }

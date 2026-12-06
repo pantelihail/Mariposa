@@ -9,7 +9,7 @@
 
   // Si el teléfono guardó una página vieja y le llegó este código nuevo, no casan:
   // se pide la página fresca y se recarga una sola vez, en vez de quedarse rota.
-  var NEED = ['viewer', 'menu', 'topCart', 'join'];
+  var NEED = ['viewer', 'viewerDots', 'menu', 'topCart', 'join'];
   if (NEED.some(function (id) { return !document.getElementById(id); })) {
     var KEY = 'mariposa.fresh';
     var tried = false;
@@ -751,6 +751,16 @@
         next.appendChild(el('span', null, '›'));
         prev.addEventListener('click', function () { show(idx - 1); });
         next.addEventListener('click', function () { show(idx + 1); });
+        // En el teléfono las flechitas no se ven: se desliza el dedo sobre la foto.
+        var t0 = null;
+        tile.addEventListener('touchstart', function (e) {
+          t0 = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+        }, { passive: true });
+        tile.addEventListener('touchend', function (e) {
+          if (!t0) return;
+          var dx = e.changedTouches[0].clientX - t0.x, dy = e.changedTouches[0].clientY - t0.y; t0 = null;
+          if (Math.abs(dx) > 30 && Math.abs(dx) > Math.abs(dy) * 1.5) { show(idx + (dx < 0 ? 1 : -1)); if (e.cancelable) e.preventDefault(); }
+        });
         tile.appendChild(prev); tile.appendChild(next); tile.appendChild(dots);
         show(0);
       }
@@ -797,8 +807,11 @@
     var n = vw.pics.length;
     vw.i = (i + n) % n;
     $('viewerImg').src = vw.pics[vw.i];
-    $('viewerCount').textContent = n > 1 ? (vw.i + 1) + ' de ' + n : '';
+    $('viewerCount').textContent = n > 1 ? 'Foto ' + (vw.i + 1) + ' de ' + n : '';
     $('viewerPrev').hidden = $('viewerNext').hidden = n < 2;
+    var dots = $('viewerDots');
+    dots.textContent = '';
+    if (n > 1) for (var k = 0; k < n; k++) dots.appendChild(el('i', k === vw.i ? 'on' : null));
   }
   function openViewer(p, i) {
     vw.pics = photosOf(p);
@@ -931,7 +944,12 @@
   $('viewerPrev').addEventListener('click', function () { viewerShow(vw.i - 1); });
   $('viewerNext').addEventListener('click', function () { viewerShow(vw.i + 1); });
   $('viewer').addEventListener('close', function () { document.documentElement.classList.remove('menu-open'); });
-  $('viewer').addEventListener('click', function (e) { if (e.target === $('viewer') || e.target === $('viewerStage')) closeViewer(); });
+  // Tocar fuera de la foto (en la página de atrás) cierra.
+  $('viewer').addEventListener('click', function (e) {
+    if (e.target !== $('viewer')) return;
+    var r = $('viewer').getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeViewer();
+  });
   $('viewer').addEventListener('keydown', function (e) {
     if (e.key === 'ArrowLeft') viewerShow(vw.i - 1);
     else if (e.key === 'ArrowRight') viewerShow(vw.i + 1);
