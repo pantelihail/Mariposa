@@ -234,3 +234,10 @@ button.stat-btn.stat-warn .stat-sub::after { content: ' · toca para ver la list
 .sale-ret { margin: 6px 0 8px; padding: 6px 8px; border-radius: 8px; background: var(--warn-bg); color: var(--warn); font-size: 0.82rem; line-height: 1.4; overflow-wrap: anywhere; }
 .cuadre-box { margin-block: 12px; padding: 14px 16px; }
 .cuadre-box .cz-row { padding: 8px 0; }
+
+/* Vistas del inventario: Todo / Tienda / Almacén */
+.locseg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; margin: 0 0 12px; border: 1px solid var(--line); border-radius: 12px; max-width: 480px; }
+.locseg-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 0 10px; cursor: pointer; border: 0; border-radius: 9px; background: none; color: var(--muted); font: 600 0.9rem/1 var(--font-body); }
+.locseg-btn:hover { color: var(--ink); }
+.locseg-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.locseg-n { font-size: 0.78rem; font-weight: 500; opacity: 0.8; }

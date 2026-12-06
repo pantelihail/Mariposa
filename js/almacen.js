@@ -24,7 +24,7 @@
   var categories = [], products = [], byId = {}, catById = {};
   var fromCache = false, fetchedAt = 0, loaded = false, loadingCatalog = false, catalogError = '', catalogSig = '';
   var priv = {}, privLoaded = false, privError = '';   // costo y "avisar cuando queden" de cada producto (solo la dueña)
-  var view = { tab: 'inv', q: '', cat: 'all', flt: 'all' };
+  var view = { tab: 'inv', q: '', cat: 'all', flt: 'all', loc: 'all' };
   var movState = { list: null, loading: false, error: '', kind: 'all', q: '' };
   var salesState = { range: 'today', list: null, counts: [], loading: false, error: '', rangeKey: '', token: 0 };
   var setState = { team: null, teamError: '', mfa: null, mfaError: '', draftCats: null, mfaEnroll: null };
@@ -215,6 +215,8 @@
     bar.appendChild(ui.search); bar.appendChild(ref); bar.appendChild(add);
     p.appendChild(bar);
 
+    ui.locSeg = el('div', 'locseg'); ui.locSeg.setAttribute('role', 'group'); ui.locSeg.setAttribute('aria-label', 'Dónde está la mercancía');
+    p.appendChild(ui.locSeg);
     ui.catChips = el('div', 'chiprow');
     ui.fltChips = el('div', 'chiprow');
     p.appendChild(ui.catChips); p.appendChild(ui.fltChips);
@@ -262,16 +264,40 @@
     }
   }
 
+  function inLoc(p, loc) {
+    if (loc === 'store') return p.counted !== false && p.store > 0;
+    if (loc === 'wh') return p.counted !== false && p.warehouse > 0;
+    return true;
+  }
+
+  function renderLocSeg() {
+    UI.clear(ui.locSeg);
+    [['all', 'Todo'], ['store', 'Tienda'], ['wh', 'Almacén']].forEach(function (it) {
+      var n = products.filter(function (p) { return inLoc(p, it[0]); }).length;
+      var b = el('button', 'locseg-btn'); b.type = 'button';
+      b.setAttribute('aria-pressed', it[0] === view.loc ? 'true' : 'false');
+      b.appendChild(el('span', 'locseg-name', it[1]));
+      if (loaded) b.appendChild(el('span', 'locseg-n num', String(n)));
+      b.addEventListener('click', function () { view.loc = it[0]; renderChips(); renderList(); });
+      ui.locSeg.appendChild(b);
+    });
+  }
+
   function renderChips() {
+    renderLocSeg();
     UI.clear(ui.catChips); UI.clear(ui.fltChips);
     if (view.cat !== 'all' && !catById[view.cat]) view.cat = 'all';
     var cats = [['all', 'Todas']].concat(categories.map(function (c) { return [c.id, c.name]; }));
     ui.catChips.appendChild(chipRow(cats, view.cat, function (v) { view.cat = v; renderChips(); renderList(); }));
-    var flt = [['all', 'Todos'], ['out', 'Agotados'], ['low', 'Pocas unidades'], ['nostore', 'Falta en tienda'], ['nocount', 'Sin contar'], ['hidden', 'Ocultos']];
+    var flt = view.loc === 'all'
+      ? [['all', 'Todos'], ['out', 'Agotados'], ['low', 'Pocas unidades'], ['nostore', 'Falta en tienda'], ['nocount', 'Sin contar'], ['hidden', 'Ocultos']]
+      : [['all', 'Todos'], ['hidden', 'Ocultos']];
+    if (!flt.some(function (f) { return f[0] === view.flt; })) view.flt = 'all';
     ui.fltChips.appendChild(chipRow(flt, view.flt, function (v) { view.flt = v; renderChips(); renderList(); }));
   }
 
   function matches(p) {
+    if (!inLoc(p, view.loc)) return false;
     if (view.cat !== 'all' && p.cat !== view.cat) return false;
     if (view.flt === 'out' && statusOf(p) !== 'out') return false;
     if (view.flt === 'low' && statusOf(p) !== 'low') return false;
@@ -304,8 +330,21 @@
       return;
     }
     var shown = products.filter(matches);
-    ui.count.textContent = shown.length === products.length ? plural(products.length, 'producto', 'productos') : shown.length + ' de ' + products.length + ' productos';
-    if (!shown.length) { ui.list.appendChild(emptyNote('Ningún producto coincide con lo que buscas.')); return; }
+    var base = products.filter(function (p) { return inLoc(p, view.loc); }).length;
+    var where = view.loc === 'store' ? ' en la tienda' : view.loc === 'wh' ? ' en el almacén' : '';
+    ui.count.textContent = (shown.length === base ? plural(base, 'producto', 'productos') : shown.length + ' de ' + base + ' productos') + where;
+    if (view.loc !== 'all') {
+      var units = 0; shown.forEach(function (p) { units += view.loc === 'store' ? p.store : p.warehouse; });
+      ui.count.textContent += ' · ' + plural(units, 'unidad', 'unidades');
+      var nc = products.filter(function (p) { return p.counted === false; }).length;
+      if (nc) ui.count.textContent += ' · ' + nc + ' sin contar solo salen en Todo';
+    }
+    if (!shown.length) {
+      ui.list.appendChild(emptyNote(view.loc === 'store' ? 'No hay nada contado en la tienda todavía. Cuenta los productos desde Todo para que aparezcan aquí.'
+        : view.loc === 'wh' ? 'No hay nada contado en el almacén todavía. Lo que entre como mercancía nueva aparece aquí.'
+        : 'Ningún producto coincide con lo que buscas.'));
+      return;
+    }
 
     var head = el('div', 'ahead');
     ['Producto', 'Existencias', '', ''].forEach(function (t, i) { head.appendChild(el('span', 'ahead-' + i, t)); });
@@ -349,8 +388,8 @@
 
     var nc0 = p.counted === false;
     var q = el('div', 'aqty');
-    q.appendChild(qtyBlock('En tienda', nc0 ? '—' : p.store, 'q-store'));
-    q.appendChild(qtyBlock('En almacén', nc0 ? '—' : p.warehouse, 'q-wh'));
+    if (view.loc !== 'wh') q.appendChild(qtyBlock('En tienda', nc0 ? '—' : p.store, 'q-store'));
+    if (view.loc !== 'store') q.appendChild(qtyBlock('En almacén', nc0 ? '—' : p.warehouse, 'q-wh'));
     li.appendChild(q);
 
     var act = el('div', 'aact');
@@ -358,15 +397,17 @@
     bCount.title = 'Escribir cuántas hay en la tienda y en el almacén';
     bCount.addEventListener('click', function () { countDialog(p); });
     if (nc0) act.appendChild(bCount);
-    var bIn = el('button', 'btn btn-sm' + (nc0 ? '' : ' btn-primary'), '+ Entrada'); bIn.type = 'button';
+    var bIn = el('button', 'btn btn-sm' + (nc0 || view.loc === 'wh' ? '' : ' btn-primary'), '+ Entrada'); bIn.type = 'button';
     bIn.addEventListener('click', function () { stockDialog('entry', p); });
-    var bTr = el('button', 'btn btn-sm', 'Pasar a tienda'); bTr.type = 'button';
+    var bTr = el('button', 'btn btn-sm' + (view.loc === 'wh' ? ' btn-primary' : ''), 'Pasar a tienda'); bTr.type = 'button';
     bTr.addEventListener('click', function () { stockDialog('transfer', p, 'store'); });
     var bAd = el('button', 'btn btn-sm', 'Ajustar'); bAd.type = 'button';
     bAd.addEventListener('click', function () { stockDialog('adjust', p); });
     var bEd = el('button', 'btn btn-sm btn-quiet', 'Editar'); bEd.type = 'button';
     bEd.addEventListener('click', function () { productForm(p); });
     if (nc0) act.appendChild(bEd);
+    else if (view.loc === 'wh') { act.appendChild(bTr); act.appendChild(bIn); act.appendChild(bAd); act.appendChild(bEd); }
+    else if (view.loc === 'store') { act.appendChild(bAd); act.appendChild(bEd); }
     else { act.appendChild(bIn); act.appendChild(bTr); act.appendChild(bAd); act.appendChild(bEd); }
 
     var more = el('details', 'more');
@@ -1488,7 +1529,7 @@
     categories = []; products = []; byId = {}; catById = {};
     fromCache = false; fetchedAt = 0; loaded = false; loadingCatalog = false; catalogError = ''; catalogSig = '';
     priv = {}; privLoaded = false; privError = '';
-    view = { tab: 'inv', q: '', cat: 'all', flt: 'all' };
+    view = { tab: 'inv', q: '', cat: 'all', flt: 'all', loc: 'all' };
     movState = { list: null, loading: false, error: '', kind: 'all', q: '' };
     salesState = { range: 'today', list: null, counts: [], loading: false, error: '', rangeKey: '', token: 0 };
     setState = { team: null, teamError: '', mfa: null, mfaError: '', draftCats: null, mfaEnroll: null };
