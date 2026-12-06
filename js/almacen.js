@@ -107,6 +107,7 @@
     UI.clear(root);
     root.appendChild(UI.header({ app: 'Almacén', current: 'almacen', session: session, onSignOut: function () { if (gate) gate.signOut(); } }));
     ui.banner = el('div', 'banner'); ui.banner.hidden = true; root.appendChild(ui.banner);
+    ui.closeNote = el('div', 'banner'); ui.closeNote.hidden = true; ui.closeNote.setAttribute('role', 'status'); root.appendChild(ui.closeNote);
 
     var bar = el('div', 'atabs'), bw = el('div', 'wrap'), tabs = el('div', 'tabs');
     tabs.setAttribute('role', 'tablist');
@@ -160,6 +161,84 @@
   }
 
   /* ------------------------------------------------------------------
+     Aviso del cierre: cuando el dependiente guarda el cuadre de caja, la dueña
+     lo ve arriba al abrir el panel (con «Ver ganancias»). Si ya es de noche,
+     hubo ventas y no hay cuadre, avisa que falta.
+     ------------------------------------------------------------------ */
+  var CLOSE_SEEN = 'mariposa.cierreVisto', LATE_HOUR = 19;
+  var closeState = { checking: false, lastSalesCheck: 0, salesToday: null, day: '' };
+  function seenGet() { try { return localStorage.getItem(CLOSE_SEEN) || ''; } catch (e) { return ''; } }
+  function seenSet(v) { try { localStorage.setItem(CLOSE_SEEN, v); } catch (e) { /* nada */ } }
+
+  function checkClose() {
+    if (!session || !ui.closeNote || closeState.checking) return;
+    var today = dateKey(new Date());
+    if (closeState.day !== today) { closeState = { checking: false, lastSalesCheck: 0, salesToday: null, day: today }; }
+    closeState.checking = true;
+    api.listCashCounts({ from: today, to: today }).then(function (counts) {
+      if (counts && counts.length) { showCloseNote(today, counts[0]); return; }
+      if (new Date().getHours() < LATE_HOUR) { hideCloseNote(); return; }
+      // ya es tarde y no hay cuadre: ¿hubo ventas hoy? (se mira cada 5 minutos como mucho)
+      if (closeState.salesToday !== null && Date.now() - closeState.lastSalesCheck < 300000) { showMissing(today); return; }
+      var a = new Date(); a.setHours(0, 0, 0, 0);
+      return api.listSales({ from: a.toISOString(), to: new Date(a.getTime() + 86400000).toISOString() }).then(function (list) {
+        closeState.lastSalesCheck = Date.now();
+        closeState.salesToday = list.filter(function (x) { return !x.voidedAt; }).length;
+        showMissing(today);
+      });
+    }).then(null, function () { /* sin conexión: se intenta en el próximo minuto */ }).then(function () { closeState.checking = false; });
+  }
+
+  function hideCloseNote() { ui.closeNote.hidden = true; UI.clear(ui.closeNote); }
+
+  function noteShell(cls, key) {
+    UI.clear(ui.closeNote);
+    ui.closeNote.className = 'banner ' + cls;
+    ui.closeNote.hidden = false;
+    ui.closeNote.setAttribute('data-key', key);
+    var w = el('div', 'wrap');
+    ui.closeNote.appendChild(w);
+    return w;
+  }
+  function noteBtn(w, text, fn) {
+    var b = el('button', 'link-btn', text); b.type = 'button'; b.addEventListener('click', fn); w.appendChild(b); return b;
+  }
+
+  function showCloseNote(today, c) {
+    var key = 'c:' + c.id;
+    if (seenGet() === key) { hideCloseNote(); return; }
+    if (ui.closeNote.getAttribute('data-key') === key && !ui.closeNote.hidden) return;
+    var off = [];
+    M.PAY_METHODS.forEach(function (m) {
+      if (c.counted[m.id] == null) return;
+      var d = round2(c.counted[m.id] - (c.expected[m.id] || 0));
+      if (d !== 0) off.push(m.label + ': ' + (d > 0 ? 'sobran ' : 'faltan ') + M.money(Math.abs(d)) + ' ' + m.cur);
+    });
+    var w = noteShell(off.length ? 'banner-bad' : 'banner-info', key);
+    var who = c.seller ? c.seller.split('@')[0] : 'El dependiente';
+    w.appendChild(el('span', null, (off.length ? '⚠ ' : '✓ ') + who + ' hizo el cierre de hoy a las ' + M.fmtTime(c.at) + '. ' +
+      (off.length ? 'La caja no cuadra — ' + off.join(' · ') + '.' : 'La caja cuadra.')));
+    noteBtn(w, 'Ver ganancias', function () {
+      showTab('ventas');
+      openCierreDay(today, true).then(null, function (er) { UI.toast(M.errorText(M.toError(er)), 'bad'); });
+    });
+    noteBtn(w, 'Ocultar', function () { seenSet(key); hideCloseNote(); });
+  }
+
+  function showMissing(today) {
+    var key = 'm:' + today;
+    if (!closeState.salesToday || seenGet() === key) { hideCloseNote(); return; }
+    if (ui.closeNote.getAttribute('data-key') === key && !ui.closeNote.hidden) return;
+    var w = noteShell('', key);
+    w.appendChild(el('span', null, 'Todavía no hay cierre de hoy. Hubo ' + plural(closeState.salesToday, 'venta', 'ventas') + ' y el dependiente no ha cuadrado la caja.'));
+    noteBtn(w, 'Ver cierre', function () {
+      showTab('ventas');
+      openCierreDay(today, false).then(null, function (er) { UI.toast(M.errorText(M.toError(er)), 'bad'); });
+    });
+    noteBtn(w, 'Ocultar', function () { seenSet(key); hideCloseNote(); });
+  }
+
+  /* ------------------------------------------------------------------
      Datos: se cargan solos cada minuto y al volver a la pantalla
      ------------------------------------------------------------------ */
   function refreshCatalog(manual) {
@@ -192,6 +271,7 @@
     if (document.hidden || !session) return;
     if (UI.modal.isOpen()) return;       // no se mueve nada mientras ella escribe
     refreshCatalog(false);
+    checkClose();
     if (view.tab === 'mov') loadMovements(true);
     else if (view.tab === 'ventas') loadSales(true);
   }
@@ -1680,6 +1760,7 @@
     showTab('inv');
     renderInv();
     refreshCatalog(false).then(openLinkDay);
+    checkClose();
     pollTimer = setInterval(tick, POLL_MS);
     offOnline = M.onOnline(function () { refreshCatalog(false); });
     onVis = function () { if (!document.hidden) tick(); };
