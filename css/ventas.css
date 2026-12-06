@@ -199,3 +199,14 @@
 .total-sub .total-val { font-size: 1.1rem; font-weight: 600; }
 .sale-note { margin: 4px 0 0; font-size: 0.8rem; overflow-wrap: anywhere; }
 .sale-ret { margin: 6px 0 0; padding: 6px 8px; border-radius: 8px; background: #fff0d6; color: #7a4f00; font-size: 0.8rem; line-height: 1.4; overflow-wrap: anywhere; }
+
+/* Foto del producto al vender (para no confundir productos con el mismo nombre) */
+.prod-ph, .line-ph {
+  position: relative; flex: none; display: grid; place-items: center; overflow: visible;
+  background: var(--surface); border: 1px solid var(--line); color: var(--muted); font: 600 1rem/1 var(--font-body);
+}
+.prod-ph { width: 64px; height: 64px; border-radius: 12px; }
+.line-ph { width: 44px; height: 44px; border-radius: 10px; }
+.prod-ph img, .line-ph img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
+.prod-ph .prod-qty { position: absolute; top: -8px; left: -8px; min-width: 26px; height: 26px; font-size: 0.82rem; box-shadow: 0 0 0 2px var(--bg); }
+@media (min-width: 700px) { .prod-ph { width: 72px; height: 72px; } }

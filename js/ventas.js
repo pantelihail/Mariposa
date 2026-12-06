@@ -245,24 +245,42 @@
     ui.cats.hidden = categories.length === 0;
   }
 
+  function safeImg(u) { return typeof u === 'string' && /^(https:\/\/|data:image\/|blob:)/.test(u); }
+  // Foto pequeña del producto, para no confundir productos con el mismo nombre.
+  function thumb(p, cls) {
+    var th = el('span', cls);
+    if (safeImg(p.photo)) {
+      var im = el('img'); im.alt = ''; im.loading = 'lazy'; im.decoding = 'async';
+      im.addEventListener('error', function () { im.remove(); th.textContent = (p.name || '?').charAt(0).toUpperCase(); });
+      im.src = p.photo; th.appendChild(im);
+    } else th.textContent = (p.name || '?').charAt(0).toUpperCase();
+    return th;
+  }
+  function noCount(p) { return p.counted === false; }
+
   function buildRow(p) {
     var qty = ticket[p.id] || 0;
-    var li = el('li', 'prow' + (qty ? ' in' : '') + (p.store === 0 ? ' nostock' : ''));
+    var li = el('li', 'prow' + (qty ? ' in' : '') + (p.store === 0 && !noCount(p) ? ' nostock' : ''));
     li.setAttribute('data-id', p.id);
     var btn = el('button', 'prod'); btn.type = 'button';
     btn.setAttribute('aria-label', 'Agregar ' + p.name + (qty ? '. Lleva ' + qty : ''));
-    if (qty) btn.appendChild(el('span', 'prod-qty num', String(qty)));
+    var ph = thumb(p, 'prod-ph');
+    if (qty) ph.appendChild(el('span', 'prod-qty num', String(qty)));
+    btn.appendChild(ph);
     var body = el('span', 'prod-body');
     var top = el('span', 'prod-top');
     top.appendChild(el('span', 'prod-name', p.name));
     top.appendChild(el('span', 'prod-price num', fmt(p.price)));
     body.appendChild(top);
     var meta = el('span', 'prod-meta');
-    meta.appendChild(el('span', 'pill pill-store num' + (p.store === 0 ? ' none' : p.store <= 2 ? ' low' : ''), 'En tienda ' + p.store));
-    meta.appendChild(el('span', 'pill-wh num', 'En almacén ' + p.warehouse));
+    if (noCount(p)) meta.appendChild(el('span', 'pill pill-store', 'Disponible · sin contar'));
+    else {
+      meta.appendChild(el('span', 'pill pill-store num' + (p.store === 0 ? ' none' : p.store <= 2 ? ' low' : ''), 'En tienda ' + p.store));
+      meta.appendChild(el('span', 'pill-wh num', 'En almacén ' + p.warehouse));
+    }
     if (p.code) meta.appendChild(el('span', 'prod-code', p.code));
     body.appendChild(meta);
-    if (p.store === 0) body.appendChild(el('span', 'prod-warn', 'Sin existencia en tienda'));
+    if (p.store === 0 && !noCount(p)) body.appendChild(el('span', 'prod-warn', 'Sin existencia en tienda'));
     btn.appendChild(body);
     btn.addEventListener('click', function () { addToTicket(p.id); });
     li.appendChild(btn);
@@ -504,10 +522,11 @@
         var p = byId[id]; if (!p) return;
         var q = ticket[id];
         var line = el('div', 'line');
+        line.appendChild(thumb(p, 'line-ph'));
         var info = el('div', 'line-info');
         info.appendChild(el('div', 'line-name', p.name));
         info.appendChild(el('div', 'line-sub num', q + ' × ' + fmt(p.price) + ' = ' + fmt(round2(q * p.price))));
-        if (q > p.store) {
+        if (q > p.store && !noCount(p)) {
           over = true;
           info.appendChild(el('div', 'line-warn', p.store === 0 ? 'Sin existencia en tienda' : 'Solo hay ' + p.store + ' en tienda'));
         }
@@ -926,7 +945,7 @@
     }).then(function () {
       loadingCatalog = false;
       if (!session) return;
-      var sig = JSON.stringify([fromCache, catalogError, products.map(function (p) { return [p.id, p.name, p.price, p.store, p.warehouse, p.cat]; }), categories.map(function (c) { return c.id + c.name; })]);
+      var sig = JSON.stringify([fromCache, catalogError, products.map(function (p) { return [p.id, p.name, p.price, p.store, p.warehouse, p.cat, p.photo, p.counted]; }), categories.map(function (c) { return c.id + c.name; })]);
       renderBanners();
       if (sig !== catalogSig) { catalogSig = sig; renderChips(); renderList(); }
       renderCartbar();
