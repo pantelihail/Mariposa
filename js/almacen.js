@@ -558,6 +558,48 @@
     return { box: box, go: go };
   }
 
+  /* ---------- Borrador: lo que se escribe en una ventana se guarda en el equipo ----------
+     Si se va la luz con la ventana abierta, al volver a entrar se abre igual que estaba.
+     Se borra al guardar o al cerrar la ventana a propósito. */
+  var DRAFT_KEY = 'mariposa.almacen.borrador';
+  var DRAFT_MAX_MS = 3 * 24 * 3600 * 1000;
+  function draftFields(form) { return form.querySelectorAll('input:not([type=file]):not([type=hidden]), select, textarea'); }
+  function keepDraft(form, desc) {
+    var sig = JSON.stringify(desc);
+    function save() {
+      var vals = Array.prototype.map.call(draftFields(form), function (n) {
+        return [n.tagName, n.type || '', n.type === 'checkbox' ? !!n.checked : String(n.value).slice(0, 2000)];
+      });
+      M.store.set(DRAFT_KEY, { sig: sig, desc: desc, at: Date.now(), vals: vals });
+    }
+    form.addEventListener('input', save); form.addEventListener('change', save);
+    var d = M.store.get(DRAFT_KEY), restored = false;
+    if (d && d.sig === sig && Array.isArray(d.vals)) {
+      var nodes = draftFields(form);
+      d.vals.forEach(function (v, i) {
+        var n = nodes[i];
+        if (!n || !Array.isArray(v) || v[0] !== n.tagName || v[1] !== (n.type || '')) return;
+        if (n.type === 'checkbox') n.checked = !!v[2]; else n.value = String(v[2]);
+        n.dispatchEvent(new Event('input', { bubbles: false })); n.dispatchEvent(new Event('change', { bubbles: false }));
+      });
+      restored = true;
+    }
+    return { restored: restored, clear: function () { M.store.del(DRAFT_KEY); } };
+  }
+  // Al entrar: si quedó una ventana a medias (por un apagón), se vuelve a abrir.
+  function reopenDraft() {
+    var d = M.store.get(DRAFT_KEY);
+    if (!d || !d.desc || !d.at || Date.now() - d.at > DRAFT_MAX_MS) { if (d) M.store.del(DRAFT_KEY); return; }
+    if (UI.modal.isOpen()) return;
+    var x = d.desc, p = x.id ? byId[x.id] : null;
+    if (x.id && !p) { M.store.del(DRAFT_KEY); return; }
+    if (x.t === 'stock') stockDialog(x.kind, p, x.preset);
+    else if (x.t === 'count') countDialog(p);
+    else if (x.t === 'product') productForm(p);
+    else { M.store.del(DRAFT_KEY); return; }
+    UI.toast('Recuperé lo que estabas escribiendo antes de que se cerrara.', 'ok');
+  }
+
   /* ---------- Entrada · Pasar · Ajustar ---------- */
   function stockDialog(kind, p, preset) {
     var titles = { entry: 'Entrada de mercancía', transfer: 'Pasar mercancía', adjust: 'Ajustar cantidad' };
@@ -650,7 +692,9 @@
         UI.toast((kind === 'entry' ? 'Entrada registrada. ' : kind === 'transfer' ? 'Listo. ' : 'Ajuste guardado. ') + 'En tienda ' + res.store + ' · En almacén ' + res.warehouse + '.', 'ok');
       }, function (er) { err.show(M.errorText(M.toError(er))); }));
     });
-    UI.modal.open(titles[kind], form);
+    var kd = keepDraft(form, { t: 'stock', kind: kind, id: p.id, preset: preset || '' });
+    update();
+    UI.modal.open(titles[kind], form, kd.clear);
   }
 
   /* ---------- Contar: cuántas hay en tienda y en almacén, de una vez ---------- */
@@ -679,7 +723,8 @@
         UI.toast('Guardado. En tienda ' + res.store + ' · En almacén ' + res.warehouse + '.', 'ok');
       }, function (er) { err.show(M.errorText(M.toError(er))); }));
     });
-    UI.modal.open('Contar', form);
+    var kd = keepDraft(form, { t: 'count', id: p.id });
+    UI.modal.open('Contar', form, kd.clear);
     setTimeout(function () { try { qs.focus(); } catch (x) {} }, 50);
   }
 
@@ -981,7 +1026,12 @@
       }));
     });
 
+    var kd = keepDraft(form, { t: 'product', id: isNew ? '' : cur.id });
+    if (kd.restored && gal.some(function (g) { return g.blob; }) === false && isNew) {
+      form.insertBefore(el('p', 'hint info-line', 'Recuperé lo escrito. Si habías elegido fotos, vuelve a ponerlas.'), form.firstChild);
+    }
     UI.modal.open(isNew ? 'Nuevo producto' : 'Editar producto', form, function () {
+      kd.clear();
       urls.forEach(function (u) { URL.revokeObjectURL(u); });
     });
   }
@@ -1826,7 +1876,7 @@
     buildShell();
     showTab('inv');
     renderInv();
-    refreshCatalog(false).then(openLinkDay);
+    refreshCatalog(false).then(function () { openLinkDay(); reopenDraft(); });
     checkClose();
     pollTimer = setInterval(tick, POLL_MS);
     offOnline = M.onOnline(function () { refreshCatalog(false); });

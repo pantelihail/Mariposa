@@ -437,6 +437,15 @@
       UI_clear(body);
       body.appendChild(el('p', 'cz-hint', 'Cuenta el dinero que hay y escríbelo. Si no usaste una forma de pago, déjala vacía. Esto no cambia ninguna venta: solo deja constancia.'));
       var inputs = {}, diffs = {};
+      // Lo que se va escribiendo se guarda en el equipo: si se va la luz, al volver sigue ahí.
+      var DKEY = 'mariposa.cuadre.' + cu.day;
+      var draft = M.store.get(DKEY) || {};
+      var cqId = typeof draft.id === 'string' && draft.id ? draft.id : M.uuid();
+      function keep() {
+        var v = { id: cqId, note: nt.value, counted: {} };
+        M.PAY_METHODS.forEach(function (m) { v.counted[m.id] = inputs[m.id].value; });
+        M.store.set(DKEY, v);
+      }
       var rows = el('div', 'cz-cq-rows');
       M.PAY_METHODS.forEach(function (m) {
         var r = el('div', 'cz-cq');
@@ -448,6 +457,7 @@
         var unit = el('span', 'cz-cq-unit muted', m.cur);
         var df = el('span', 'cz-cq-diff'); df.setAttribute('aria-live', 'polite');
         inp.addEventListener('input', function () {
+          keep();
           var v = parseDecimal(inp.value);
           if (inp.value.trim() === '') { df.textContent = ''; df.className = 'cz-cq-diff'; }
           else if (v === null) { df.textContent = 'Número no válido'; df.className = 'cz-cq-diff bad'; }
@@ -461,6 +471,14 @@
       var nt = el('input'); nt.type = 'text'; nt.maxLength = 200; nt.placeholder = 'Nota (opcional), por ejemplo: dejé 500 MN de fondo';
       nt.setAttribute('aria-label', 'Nota del cuadre');
       body.appendChild(nt);
+      nt.addEventListener('input', keep);
+      if (typeof draft.note === 'string') nt.value = draft.note.slice(0, 200);
+      if (draft.counted) {
+        M.PAY_METHODS.forEach(function (m) {
+          var t = draft.counted[m.id];
+          if (typeof t === 'string' && t) { inputs[m.id].value = t.slice(0, 14); inputs[m.id].dispatchEvent(new Event('input')); }
+        });
+      }
       var err = el('p', 'err'); err.hidden = true; err.setAttribute('role', 'alert'); body.appendChild(err);
       var go = el('button', 'btn btn-primary', 'Guardar cuadre'); go.type = 'button';
       go.addEventListener('click', function () {
@@ -476,7 +494,8 @@
         if (bad) { err.textContent = 'Revisa los montos: usa números, por ejemplo 4000 o 12.50.'; err.hidden = false; return; }
         if (!any) { err.textContent = 'Escribe al menos una cantidad.'; err.hidden = false; return; }
         go.disabled = true; go.textContent = 'Guardando…';
-        cu.api.saveCashCount({ id: M.uuid(), day: cu.day, from: cu.from, to: cu.to, counted: counted, note: nt.value.trim() }).then(function (res) {
+        cu.api.saveCashCount({ id: cqId, day: cu.day, from: cu.from, to: cu.to, counted: counted, note: nt.value.trim() }).then(function (res) {
+          M.store.del(DKEY);
           var rec = { id: res.id, at: new Date().toISOString(), seller: cu.seller || '', day: cu.day, expected: res.expected, counted: res.counted, note: nt.value.trim() };
           saved(rec);
           if (onSaved) onSaved(rec);

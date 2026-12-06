@@ -35,10 +35,19 @@
      ------------------------------------------------------------------ */
   function key(name) { return 'mariposa.ventas.' + name + '.' + (session ? session.userId : 'x'); }
   function saveQueue() { return M.store.set(key('queue'), queue); }
-  function loadQueue() { var q = M.store.get(key('queue')); queue = Array.isArray(q) ? q : []; }
-  function saveDraft() { M.store.set(key('draft'), { ticket: ticket, order: order, credit: credit }); }
+  function loadQueue() {
+    var q = M.store.get(key('queue')); queue = Array.isArray(q) ? q : [];
+    // Si se apagó el equipo mientras se enviaba una venta, queda pendiente y se reenvía (el mismo id no se duplica).
+    var fixed = false;
+    queue.forEach(function (x) { if (x && x.state === 'sending') { x.state = 'pending'; x.error = ''; fixed = true; } });
+    if (fixed) saveQueue();
+  }
+  var draftSentId = '';  // id de la venta que se está enviando (su ticket ya no debe volver a mostrarse)
+  function saveDraft() { M.store.set(key('draft'), { ticket: ticket, order: order, credit: credit, sentId: draftSentId }); }
   function loadDraft() {
     var d = M.store.get(key('draft'));
+    // Ese ticket ya se cobró y quedó guardado en la cola: no se vuelve a mostrar.
+    if (d && d.sentId) { ticket = {}; order = []; credit = 0; saveDraft(); return; }
     ticket = {}; order = []; credit = d && typeof d.credit === 'number' && d.credit > 0 && d.credit < 1e9 ? round2(d.credit) : 0;
     if (d && d.ticket && Array.isArray(d.order)) {
       d.order.forEach(function (id) {
@@ -616,11 +625,22 @@
       };
       st.submitting = true; go.disabled = true; back.disabled = true; x.disabled = true; go.textContent = 'Registrando…';
 
-      function unlock() { st.submitting = false; go.disabled = false; back.disabled = false; x.disabled = false; go.textContent = 'Registrar venta'; }
+      // Antes de enviar, la venta se guarda en el equipo: si se va la luz a mitad, no se pierde ni se cobra dos veces.
+      sale.state = 'sending'; sale.error = '';
+      queue.push(sale);
+      if (!saveQueue()) {
+        queue.pop(); st.submitting = false; go.disabled = false; back.disabled = false; x.disabled = false; go.textContent = 'Registrar venta';
+        general.textContent = 'No se pudo guardar la venta en este equipo (falta espacio). Libera espacio e inténtalo otra vez.';
+        general.hidden = false; return;
+      }
+      draftSentId = sale.id; saveDraft();
+      function dropSending() { draftSentId = ''; queue = queue.filter(function (q) { return q.id !== sale.id; }); saveQueue(); }
+
+      function unlock() { dropSending(); saveDraft(); st.submitting = false; go.disabled = false; back.disabled = false; x.disabled = false; go.textContent = 'Registrar venta'; }
 
       withTimeout(api.registerSale(toPayload(sale)), SEND_TIMEOUT_MS).then(function (res) {
         st.submitting = false;
-        clearTicket(); close();
+        dropSending(); clearTicket(); close();
         applyResultItems(res.items); rebuildProducts();
         todaySales = null;
         renderAfterSale();
@@ -633,12 +653,7 @@
         if (code === 'network' || code === 'auth') {
           // No se pierde: queda guardada en el teléfono y se envía sola.
           sale.state = 'pending'; sale.error = '';
-          queue.push(sale);
-          if (!saveQueue()) {
-            queue.pop(); unlock();
-            general.textContent = 'No se pudo guardar la venta en este teléfono (falta espacio). No cierres: libera espacio e inténtalo otra vez.';
-            general.hidden = false; return;
-          }
+          draftSentId = ''; saveQueue();
           if (code === 'auth') authProblem = true;
           st.submitting = false;
           clearTicket(); close();
@@ -775,7 +790,7 @@
     var b = UI.clear(ui.hoyBody);
     var server = todaySales || [];
     var seen = {}; server.forEach(function (s) { seen[s.id] = true; });
-    var locals = queue.filter(function (q) { return !seen[q.id]; }).map(localToSale);
+    var locals = queue.filter(function (q) { return !seen[q.id] && q.state !== 'sending'; }).map(localToSale);
     var all = server.concat(locals).sort(function (a, c) { return new Date(c.soldAt) - new Date(a.soldAt); });
 
     // cifras: no cuentan las anuladas ni las que tienen problema
@@ -998,7 +1013,7 @@
     var stale = document.querySelector('.sheet'); if (stale) stale.remove();
     document.body.style.overflow = '';
     session = null; catalogLoaded = false; catalogSig = ''; rawProducts = []; products = []; byId = {}; categories = [];
-    todaySales = null; ticket = {}; order = []; queue = []; fromCache = false; authProblem = false; catalogError = '';
+    todaySales = null; ticket = {}; order = []; queue = []; draftSentId = ''; fromCache = false; authProblem = false; catalogError = '';
     view = { tab: 'vender', cat: 'all', q: '' };
     ui = {};
   }
