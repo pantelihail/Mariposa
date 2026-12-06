@@ -403,7 +403,8 @@
       address: d.address || '', hours: d.hours || '', mapUrl: d.mapUrl || '', currency: d.currency == null ? '$' : String(d.currency),
       baseCurrency: d.baseCurrency === 'usd' || d.baseCurrency === 'mn' ? d.baseCurrency : '',   // moneda en que están los precios
       mnPerUsd: Number(d.mnPerUsd) > 0 ? Number(d.mnPerUsd) : 0,                                   // cuántos MN vale 1 USD
-      palette: d.palette || '', about: d.about || ''
+      palette: d.palette || '', about: d.about || '',
+      waGroup: /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]{10,40}$/.test(d.waGroup || '') ? d.waGroup : ''   // enlace del grupo de WhatsApp
     };
   }
   function saleResult(d) {
@@ -439,12 +440,28 @@
       }, function (e) { if (t) clearTimeout(t); throw e; });
   }
 
+  function postRpc(name, body) {
+    var base = String(CFG.supabaseUrl).replace(/\/+$/, '');
+    var h = restHeaders(); h['Content-Type'] = 'application/json';
+    var ctrl = global.AbortController ? new AbortController() : null;
+    var t = ctrl ? setTimeout(function () { ctrl.abort(); }, 15000) : null;
+    return fetch(base + '/rest/v1/rpc/' + name, { method: 'POST', headers: h, body: JSON.stringify(body), cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) {
+        if (t) clearTimeout(t);
+        if (!r.ok) return r.text().then(function (tx) { var e = new Error(tx || ('HTTP ' + r.status)); e.status = r.status; throw e; });
+      }, function (e) { if (t) clearTimeout(t); throw e; });
+  }
+
   var CAT_COLS = 'id,name,tint,phrase,subs,position';
 
   function createPublic() {
     var CACHE = 'mariposa.catalog.public2';
     return {
       mode: 'public', isDemo: false,
+      // Un cliente se apunta para enterarse de lo nuevo (correo y/o WhatsApp).
+      signup: function (name, email, whatsapp, wantsWhatsapp) {
+        return postRpc('customer_signup', { p_name: name || '', p_email: email || '', p_whatsapp: whatsapp || '', p_wants_whatsapp: !!wantsWhatsapp });
+      },
       loadCatalog: function () {
         return Promise.all([
           getJson('store_settings?select=data&id=eq.1'),
@@ -711,6 +728,17 @@
       saveSettings: function (s) {
         return run(sb.from('store_settings').update({ data: s }).eq('id', 1).select().single());
       },
+
+      /* ---- clientes apuntados a las novedades (dueño) ---- */
+      customersList: function () {
+        return run(sb.from('customers').select('id,name,email,whatsapp,wants_email,wants_whatsapp,created_at').order('created_at', { ascending: false }).limit(5000))
+          .then(function (rows) {
+            return (rows || []).map(function (r) {
+              return { id: r.id, name: r.name || '', email: r.email || '', whatsapp: r.whatsapp || '', wantsEmail: !!r.wants_email, wantsWhatsapp: !!r.wants_whatsapp, at: r.created_at };
+            });
+          });
+      },
+      customerDelete: function (id) { return run(sb.from('customers').delete().eq('id', id)); },
 
       /* ---- equipo (dueño) ---- */
       teamList: function () {

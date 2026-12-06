@@ -444,6 +444,10 @@
     }
     $('tagline').textContent = tagline();
     $('how').hidden = !cartEnabled();
+    $('join').hidden = !(api && api.signup);
+    var grp = $('joinGroup');
+    grp.hidden = !S().waGroup;
+    if (S().waGroup) grp.href = S().waGroup;
     var addr = S().address;
     $('visit').hidden = !addr;
     $('footAddr').textContent = addr || '';
@@ -693,6 +697,33 @@
     if (!document.hidden && Date.now() - lastFetch > 20000) load(false);
   });
   window.addEventListener('online', function () { load(false); });
+
+  /* ------------------------ apuntarse a las novedades ------------------------ */
+  function cleanWa(v) {
+    var d = String(v || '').replace(/\D/g, '');
+    if (d.length === 8 && /^[5-7]/.test(d)) d = '53' + d;   // número cubano sin el 53 delante
+    return d;
+  }
+  $('joinForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var msg = $('joinMsg'), btn = $('joinBtn');
+    msg.className = 'join-msg';
+    if ($('jWeb').value) { msg.textContent = '¡Listo! Te avisaremos cuando entre algo nuevo.'; return; }   // bots
+    var email = $('jEmail').value.trim(), wa = cleanWa($('jWa').value);
+    var bad = '';
+    if (!email && !wa) bad = 'Escribe tu correo o tu WhatsApp.';
+    else if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) bad = 'Revisa el correo: parece que le falta algo.';
+    else if ($('jWa').value.trim() && (wa.length < 6 || wa.length > 15)) bad = 'Revisa el número de WhatsApp.';
+    if (bad) { msg.textContent = bad; msg.className = 'join-msg is-err'; return; }
+    btn.disabled = true; msg.textContent = 'Guardando…';
+    api.signup($('jName').value.trim(), email, wa, $('jWaOk').checked).then(function () {
+      $('joinForm').reset();
+      msg.textContent = '¡Listo! Te avisaremos cuando entre algo nuevo.';
+    }, function (er) {
+      msg.className = 'join-msg is-err';
+      msg.textContent = er && er.status === 400 ? 'Revisa los datos e inténtalo otra vez.' : 'No se pudo guardar. Revisa tu conexión e inténtalo otra vez.';
+    }).then(function () { btn.disabled = false; });
+  });
 
   /* ------------------------ interacción del encabezado ------------------------ */
   $('whereBtn').addEventListener('click', function () { togglePop('whereBtn', 'wherePop', 'waBtn', 'waPop'); });

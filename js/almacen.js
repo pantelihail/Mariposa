@@ -27,7 +27,7 @@
   var view = { tab: 'inv', q: '', cat: 'all', flt: 'all', loc: 'all' };
   var movState = { list: null, loading: false, error: '', kind: 'all', q: '' };
   var salesState = { range: 'today', list: null, counts: [], loading: false, error: '', rangeKey: '', token: 0 };
-  var setState = { team: null, teamError: '', mfa: null, mfaError: '', draftCats: null, mfaEnroll: null };
+  var setState = { cust: null, custError: '', team: null, teamError: '', mfa: null, mfaError: '', draftCats: null, mfaEnroll: null };
   var pollTimer = null, offOnline = null, onVis = null;
   var ui = {};
 
@@ -1220,7 +1220,8 @@
      ------------------------------------------------------------------ */
   var SECTIONS = [
     ['cats', 'Categorías', 'Cómo se agrupan los productos en la tienda'],
-    ['store', 'Datos de la tienda', 'Nombre, WhatsApp, dirección, moneda y tasa'],
+    ['store', 'Datos de la tienda', 'Nombre, WhatsApp, grupo, dirección, moneda y tasa'],
+    ['cust', 'Clientes apuntados', 'Quién quiere enterarse de lo nuevo'],
     ['team', 'Quién puede entrar', 'Trabajador y asistente'],
     ['sec', 'Seguridad', 'Verificación en dos pasos'],
     ['copy', 'Copias', 'Descargar tus datos']
@@ -1243,7 +1244,7 @@
   function openSettings() {
     setState.draftCats = null;
     renderCats(); renderStoreForm(); renderCopies();
-    loadTeam(); loadMfa();
+    loadTeam(); loadMfa(); loadCustomers();
   }
 
   /* ---------- Categorías ---------- */
@@ -1333,6 +1334,9 @@
     var wa = el('textarea'); wa.rows = 3; wa.maxLength = 120; wa.value = (s.whatsapp || []).join('\n');
     var fWa = UI.field('WhatsApp (uno por línea)', wa, 'Escribe solo números. Los clientes te escriben a estos números desde la tienda.');
     form.appendChild(fWa);
+    var grp = UI.input('url', s.waGroup || '', 80); grp.inputMode = 'url'; grp.placeholder = 'https://chat.whatsapp.com/…';
+    var fGrp = UI.field('Enlace del grupo de WhatsApp (opcional)', grp, 'En el grupo: Info del grupo → Invitar con enlace → Copiar enlace. Sale en la página para que los clientes se unan.');
+    form.appendChild(fGrp);
     var addr = UI.input('text', s.address, 160), hours = UI.input('text', s.hours, 120);
     var fAddr = UI.field('Dirección', addr), fHours = UI.field('Horario', hours, 'Por ejemplo: Lunes a sábado, 9:00 a 17:00');
     form.appendChild(fAddr); form.appendChild(fHours);
@@ -1369,8 +1373,11 @@
       var rt = 0;
       if (rate.value.trim()) { rt = parseDecimal(rate.value); if (rt === null || rt <= 0 || rt > 100000) { fRate.setError('Escribe un número mayor que 0, por ejemplo 400.'); ok = false; } else fRate.setError(''); }
       else fRate.setError('');
+      var gu = grp.value.trim(), grpOk = !gu || /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]{10,40}$/.test(gu);
+      fGrp.setError(grpOk ? '' : 'Pega el enlace tal cual: empieza por https://chat.whatsapp.com/'); if (!grpOk) ok = false;
       if (!ok) return;
       var next = {}; for (var k in settings) next[k] = settings[k];
+      next.waGroup = gu;
       next.name = nm; next.place = place.value.trim(); next.whatsapp = nums; next.address = addr.value.trim(); next.hours = hours.value.trim();
       next.mapUrl = mu; next.currency = cur.value.trim(); next.baseCurrency = base.value; next.mnPerUsd = rt; next.about = about.value.trim();
       UI.busy(save, api.saveSettings(next).then(function () {
@@ -1378,6 +1385,67 @@
       }, function (er) { err.show(M.errorText(M.toError(er))); }));
     });
     box.appendChild(form);
+  }
+
+  /* ---------- Clientes apuntados ---------- */
+  function loadCustomers() {
+    setState.cust = null; setState.custError = ''; renderCustomers();
+    api.customersList().then(function (l) { setState.cust = l; }, function (e) { setState.custError = M.errorText(M.toError(e)); }).then(renderCustomers);
+  }
+
+  function waMe(n) { return 'https://wa.me/' + String(n).replace(/\D/g, ''); }
+
+  function renderCustomers() {
+    var box = ui.sb.cust; UI.clear(box);
+    box.appendChild(el('p', 'hint', 'Se apuntan desde la página, en «Entérate de lo nuevo». Para mandarles un correo a todos: copia los correos y pégalos en tu correo en el campo CCO (copia oculta), así nadie ve los correos de los demás.'));
+    if (setState.custError) { box.appendChild(el('p', 'err', setState.custError)); return; }
+    if (!setState.cust) { box.appendChild(spinnerBox()); return; }
+    var list = setState.cust;
+    if (!list.length) { box.appendChild(emptyNote('Todavía no se ha apuntado nadie.')); return; }
+    var emails = list.filter(function (c) { return c.email && c.wantsEmail; }).map(function (c) { return c.email; });
+    var was = list.filter(function (c) { return c.whatsapp && c.wantsWhatsapp; });
+    box.appendChild(el('p', 'hint', plural(list.length, 'cliente', 'clientes') + ' · ' + plural(emails.length, 'quiere correo', 'quieren correo') + ' · ' + plural(was.length, 'quiere WhatsApp', 'quieren WhatsApp')));
+
+    var act = el('div', 'actions actions-start');
+    var bc = el('button', 'btn btn-primary', 'Copiar los correos'); bc.type = 'button'; bc.disabled = !emails.length;
+    bc.addEventListener('click', function () {
+      var txt = emails.join(', ');
+      (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(txt) : Promise.reject())
+        .then(function () { UI.toast(plural(emails.length, 'correo copiado', 'correos copiados') + '. Pégalos en CCO.', 'ok'); },
+              function () { UI.toast('No se pudo copiar. Descarga la lista en CSV.', 'bad'); });
+    });
+    var bd = el('button', 'btn', 'Descargar lista (CSV)'); bd.type = 'button';
+    bd.addEventListener('click', function () {
+      var rows = [['Fecha', 'Nombre', 'Correo', 'WhatsApp', 'Quiere correo', 'Quiere WhatsApp']];
+      list.forEach(function (c) { rows.push([dateKey(new Date(c.at)), c.name, c.email, c.whatsapp, c.wantsEmail ? 'Sí' : 'No', c.wantsWhatsapp ? 'Sí' : 'No']); });
+      M.saveText('clientes-' + dateKey(new Date()) + '.csv', M.csv(rows));
+    });
+    act.appendChild(bc); act.appendChild(bd); box.appendChild(act);
+
+    var ul = el('ul', 'custlist');
+    list.forEach(function (c) {
+      var li = el('li', 'cust');
+      var who = el('div', 'cust-who');
+      who.appendChild(el('div', 'cust-name', c.name || 'Sin nombre'));
+      if (c.email) who.appendChild(el('div', 'hint', c.email + (c.wantsEmail ? '' : ' (no quiere correos)')));
+      if (c.whatsapp) {
+        var a = el('a', 'cust-wa', '+' + c.whatsapp + (c.wantsWhatsapp ? ' · quiere avisos' : ''));
+        a.href = waMe(c.whatsapp); a.target = '_blank'; a.rel = 'noopener noreferrer';
+        who.appendChild(a);
+      }
+      who.appendChild(el('div', 'hint', 'Se apuntó el ' + dateKey(new Date(c.at))));
+      li.appendChild(who);
+      var rm = el('button', 'btn btn-sm btn-quiet', 'Dar de baja'); rm.type = 'button';
+      UI.armConfirm(rm, 'Toca otra vez para borrar', function () {
+        UI.busy(rm, api.customerDelete(c.id).then(function () {
+          setState.cust = setState.cust.filter(function (x) { return x.id !== c.id; });
+          renderCustomers(); UI.toast('Cliente borrado de la lista.', 'ok');
+        }, fail));
+      });
+      li.appendChild(rm);
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
   }
 
   /* ---------- Equipo ---------- */
@@ -1532,7 +1600,7 @@
     view = { tab: 'inv', q: '', cat: 'all', flt: 'all', loc: 'all' };
     movState = { list: null, loading: false, error: '', kind: 'all', q: '' };
     salesState = { range: 'today', list: null, counts: [], loading: false, error: '', rangeKey: '', token: 0 };
-    setState = { team: null, teamError: '', mfa: null, mfaError: '', draftCats: null, mfaEnroll: null };
+    setState = { cust: null, custError: '', team: null, teamError: '', mfa: null, mfaError: '', draftCats: null, mfaEnroll: null };
   }
 
   function onReady(s) {
