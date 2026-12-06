@@ -383,7 +383,7 @@
     p.hidden = !open;
     b.setAttribute('aria-expanded', String(open));
   }
-  function closePops() { setPop('whereBtn', 'wherePop', false); setPop('waBtn', 'waPop', false); }
+  function closePops() { setPop('waBtn', 'waPop', false); }
   function togglePop(btnId, popId, otherBtn, otherPop) {
     var open = $(popId).hidden;
     setPop(otherBtn, otherPop, false);
@@ -393,12 +393,9 @@
   function renderTopbar() {
     var WA = waNumbers();
     var haveWa = WA.length > 0;
-    var haveWhere = !!(S().address || S().hours);
     $('waBtn').hidden = !haveWa;
-    $('whereBtn').hidden = !haveWhere;
-    $('sep').hidden = !(haveWa && haveWhere);
-    $('topbar').hidden = !(haveWa || haveWhere);
-    $('placeLabel').textContent = S().place || 'Ubicación';
+    $('sep').hidden = true;
+    $('topbar').hidden = false;
 
     var wp = $('waPop');
     wp.textContent = '';
@@ -411,19 +408,83 @@
       });
       wp.appendChild(list);
     }
-    var hp = $('wherePop');
-    hp.textContent = '';
-    if (haveWhere) {
-      hp.appendChild(el('p', 'pop-title', 'Ubicación'));
-      if (S().address) hp.appendChild(el('p', 'where-text', S().address));
-      if (S().hours) hp.appendChild(el('p', 'where-text', 'Horario: ' + S().hours));
-      if (S().address) {
-        var map = safeHttps(S().mapUrl) || ('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(S().address));
-        hp.appendChild(extLink('choice', 'Ver en el mapa', map));
-      }
-    }
     if (!haveWa) setPop('waBtn', 'waPop', false);
-    if (!haveWhere) setPop('whereBtn', 'wherePop', false);
+    renderMenu();
+  }
+
+  /* ------------------------------ menú (tres rayitas) ------------------------------ */
+  function mapHref() {
+    return safeHttps(S().mapUrl) || ('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(S().address));
+  }
+  function menuGo(targetId, focusId) {
+    closeMenu();
+    var t = $(targetId);
+    if (!t || t.hidden) return;
+    t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (focusId && $(focusId)) setTimeout(function () { $(focusId).focus({ preventScroll: true }); }, 450);
+  }
+  function menuItem(text, sub, onClick) {
+    var b = el('button', 'mitem');
+    b.type = 'button';
+    b.appendChild(el('span', 'mitem-t', text));
+    if (sub) b.appendChild(el('span', 'mitem-s', sub));
+    b.addEventListener('click', onClick);
+    return b;
+  }
+  function menuSection(title) {
+    var s = el('section', 'msec');
+    if (title) s.appendChild(el('h2', 'msec-title', title));
+    return s;
+  }
+  function renderMenu() {
+    var body = $('menuBody');
+    if (!body) return;
+    body.textContent = '';
+    $('menuTitle').textContent = S().name || 'Menú';
+
+    // Categorías: para ir directo a lo que buscas
+    if (cats().length) {
+      var sc = menuSection('Categorías');
+      sc.appendChild(menuItem('Ver todo', null, function () { selectCat('all'); menuGo('listTitle'); }));
+      cats().forEach(function (c) {
+        sc.appendChild(menuItem(c.name, null, function () { selectCat(c.id); menuGo('listTitle'); }));
+      });
+      body.appendChild(sc);
+    }
+
+    var sh = menuSection('La tienda');
+    if (cartEnabled()) sh.appendChild(menuItem('Cómo comprar', 'Elige, envía por WhatsApp y te confirmamos', function () { menuGo('how'); }));
+    if (api && api.signup) sh.appendChild(menuItem('Entérate de lo nuevo', 'Te avisamos cuando entre mercancía', function () { menuGo('join', 'jEmail'); }));
+    if (S().about) sh.appendChild(el('p', 'mtext', S().about));
+    if (sh.childNodes.length > 1) body.appendChild(sh);
+
+    var WA = waNumbers();
+    if (S().waGroup || WA.length) {
+      var sw = menuSection('WhatsApp');
+      if (S().waGroup) sw.appendChild(extLink('btn btn-primary mbtn', 'Únete a nuestro grupo', S().waGroup));
+      WA.forEach(function (w) {
+        sw.appendChild(extLink('btn mbtn', 'Escribir al ' + w.shown, waLink(w, 'Hola, vi el catálogo de ' + S().name + ' y quisiera consultar.')));
+      });
+      body.appendChild(sw);
+    }
+
+    if (S().address || S().hours) {
+      var sv = menuSection('Visítanos');
+      if (S().address) sv.appendChild(el('p', 'mtext', S().address));
+      if (S().hours) sv.appendChild(el('p', 'mtext', 'Horario: ' + S().hours));
+      if (S().address) sv.appendChild(extLink('btn mbtn', 'Abrir en el mapa', mapHref()));
+      body.appendChild(sv);
+    }
+  }
+  function openMenu() {
+    closePops();
+    var d = $('menu');
+    if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+    document.documentElement.classList.add('menu-open');
+  }
+  function closeMenu() {
+    var d = $('menu');
+    if (d.open) { if (d.close) d.close(); else d.removeAttribute('open'); }
   }
 
   function pad(n) { return (n < 10 ? '0' : '') + n; }
@@ -726,8 +787,11 @@
   });
 
   /* ------------------------ interacción del encabezado ------------------------ */
-  $('whereBtn').addEventListener('click', function () { togglePop('whereBtn', 'wherePop', 'waBtn', 'waPop'); });
-  $('waBtn').addEventListener('click', function () { togglePop('waBtn', 'waPop', 'whereBtn', 'wherePop'); });
+  $('menuBtn').addEventListener('click', openMenu);
+  $('menuClose').addEventListener('click', closeMenu);
+  $('menu').addEventListener('close', function () { document.documentElement.classList.remove('menu-open'); $('menuBtn').focus({ preventScroll: true }); });
+  $('menu').addEventListener('click', function (e) { if (e.target === $('menu')) closeMenu(); });   // tocar fuera cierra
+  $('waBtn').addEventListener('click', function () { setPop('waBtn', 'waPop', $('waPop').hidden); });
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (t && t.closest && !t.closest('.topbar')) closePops();

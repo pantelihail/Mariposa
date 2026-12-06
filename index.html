@@ -47,7 +47,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;700&family=Montserrat:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="css/tienda.css">
+<link rel="stylesheet" href="css/tienda.css?v=16">
 </head>
 <body>
 <div class="banner" id="banner" role="status" hidden><div class="wrap" id="bannerText"></div></div>
@@ -55,16 +55,15 @@
 <header class="head">
   <div class="wrap">
     <div class="topbar" id="topbar" hidden>
-      <button class="nav-btn" id="whereBtn" type="button" aria-expanded="false" aria-controls="wherePop" hidden>
-        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
-        <span id="placeLabel">Ubicación</span><span class="chev"></span>
+      <button class="nav-btn menu-btn" id="menuBtn" type="button" aria-haspopup="dialog" aria-controls="menu">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+        <span>Menú</span>
       </button>
       <span class="sep" id="sep" aria-hidden="true" hidden></span>
       <button class="wa-round" id="waBtn" type="button" aria-expanded="false" aria-controls="waPop" aria-label="Escribir por WhatsApp" hidden>
         <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H10l-4 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
         <span class="wa-label" aria-hidden="true">WhatsApp</span>
       </button>
-      <div class="pop" id="wherePop" hidden></div>
       <div class="pop pop-end" id="waPop" hidden></div>
     </div>
     <div class="brand">
@@ -149,6 +148,14 @@
   </div>
 </section>
 
+<dialog class="drawer" id="menu" aria-labelledby="menuTitle">
+  <div class="drawer-head">
+    <p class="drawer-title" id="menuTitle">Mariposa</p>
+    <button class="drawer-x" id="menuClose" type="button" aria-label="Cerrar el menú">✕</button>
+  </div>
+  <div class="drawer-body" id="menuBody"></div>
+</dialog>
+
 <div class="cartbar" id="cartbar" hidden><div class="wrap"><button class="cartbar-btn" id="cartBtn" type="button" aria-haspopup="dialog"></button></div></div>
 
 <footer class="note"><div class="wrap">
@@ -159,7 +166,7 @@
 <noscript><p class="noscript">Esta página necesita JavaScript para mostrar el catálogo. Actívalo en tu navegador.</p></noscript>
 <script src="config.js"></script>
 <script src="js/guard.js"></script>
-<script src="js/api.js"></script>
-<script src="js/tienda.js"></script>
+<script src="js/api.js?v=16"></script>
+<script src="js/tienda.js?v=16"></script>
 </body>
 </html>
