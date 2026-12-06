@@ -7,6 +7,19 @@
 (function () {
   'use strict';
 
+  // Si el teléfono guardó una página vieja y le llegó este código nuevo, no casan:
+  // se pide la página fresca y se recarga una sola vez, en vez de quedarse rota.
+  var NEED = ['viewer', 'menu', 'topCart', 'join'];
+  if (NEED.some(function (id) { return !document.getElementById(id); })) {
+    var KEY = 'mariposa.fresh';
+    var tried = false;
+    try { tried = sessionStorage.getItem(KEY) === location.href; sessionStorage.setItem(KEY, location.href); } catch (e) { tried = true; }
+    if (!tried) {
+      fetch(location.href, { cache: 'reload' }).catch(function () {}).then(function () { location.reload(); });
+    }
+    return;
+  }
+
   var M = window.Mariposa;
   var POLL_MS = 60000;
   var PALETTES = { terracota: 1, nogal: 1, salvia: 1, porcelana: 1, monarca: 1 };
