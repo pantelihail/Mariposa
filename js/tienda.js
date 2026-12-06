@@ -706,15 +706,41 @@
     var tile = el('div', 'tile');
     tile.style.setProperty('--tint', 'var(--t-' + tintOf(c.tint) + ')');
     var code = el('span', 'code', p.code);
-    var photo = p.photo && /^(https:\/\/|data:image\/)/i.test(p.photo) ? p.photo : '';
-    if (photo) {
+    var pics = photosOf(p);
+    if (pics.length) {
       var img = el('img');
       img.alt = p.name;
       img.loading = 'lazy';
       img.decoding = 'async';
-      img.addEventListener('error', function () { if (img.parentNode) img.parentNode.replaceChild(code, img); });
-      img.src = photo;
-      tile.appendChild(img);
+      img.addEventListener('error', function () { if (img.parentNode && pics.length === 1) img.parentNode.replaceChild(code, img); });
+      img.src = pics[0];
+      // Tocar la foto la abre en grande.
+      var zoom = el('button', 'tile-zoom');
+      zoom.type = 'button';
+      zoom.setAttribute('aria-label', 'Ver foto grande de ' + p.name);
+      zoom.appendChild(img);
+      tile.appendChild(zoom);
+      var idx = 0;
+      zoom.addEventListener('click', function () { openViewer(p, idx); });
+      // Con varias fotos: flechitas pequeñas y puntitos para cambiar de foto ahí mismo.
+      if (pics.length > 1) {
+        var dots = el('span', 'tdots');
+        dots.setAttribute('aria-hidden', 'true');
+        pics.forEach(function () { dots.appendChild(el('i')); });
+        var show = function (i) {
+          idx = (i + pics.length) % pics.length;
+          img.src = pics[idx];
+          for (var k = 0; k < dots.children.length; k++) dots.children[k].className = k === idx ? 'on' : '';
+        };
+        var prev = el('button', 'tnav tprev'); prev.type = 'button'; prev.setAttribute('aria-label', 'Foto anterior de ' + p.name);
+        prev.appendChild(el('span', null, '‹'));
+        var next = el('button', 'tnav tnext'); next.type = 'button'; next.setAttribute('aria-label', 'Foto siguiente de ' + p.name);
+        next.appendChild(el('span', null, '›'));
+        prev.addEventListener('click', function () { show(idx - 1); });
+        next.addEventListener('click', function () { show(idx + 1); });
+        tile.appendChild(prev); tile.appendChild(next); tile.appendChild(dots);
+        show(0);
+      }
     } else {
       tile.appendChild(code);
     }
@@ -745,6 +771,35 @@
     }
     li.appendChild(art);
     return li;
+  }
+
+  /* ------------------------------ fotos en grande ------------------------------ */
+  function okPhoto(u) { return typeof u === 'string' && /^(https:\/\/|data:image\/)/i.test(u); }
+  function photosOf(p) {
+    var all = [p.photo].concat(p.photos || []).filter(okPhoto);
+    return all.filter(function (u, i) { return all.indexOf(u) === i; });
+  }
+  var vw = { pics: [], i: 0, x0: null };
+  function viewerShow(i) {
+    var n = vw.pics.length;
+    vw.i = (i + n) % n;
+    $('viewerImg').src = vw.pics[vw.i];
+    $('viewerCount').textContent = n > 1 ? (vw.i + 1) + ' de ' + n : '';
+    $('viewerPrev').hidden = $('viewerNext').hidden = n < 2;
+  }
+  function openViewer(p, i) {
+    vw.pics = photosOf(p);
+    if (!vw.pics.length) return;
+    $('viewerName').textContent = p.name;
+    $('viewerImg').alt = p.name;
+    viewerShow(i || 0);
+    var d = $('viewer');
+    if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+    document.documentElement.classList.add('menu-open');
+  }
+  function closeViewer() {
+    var d = $('viewer');
+    if (d.open) { if (d.close) d.close(); else d.removeAttribute('open'); }
   }
 
   function renderGrid() {
@@ -859,6 +914,22 @@
   });
 
   /* ------------------------ interacción del encabezado ------------------------ */
+  $('viewerClose').addEventListener('click', closeViewer);
+  $('viewerPrev').addEventListener('click', function () { viewerShow(vw.i - 1); });
+  $('viewerNext').addEventListener('click', function () { viewerShow(vw.i + 1); });
+  $('viewer').addEventListener('close', function () { document.documentElement.classList.remove('menu-open'); });
+  $('viewer').addEventListener('click', function (e) { if (e.target === $('viewer') || e.target === $('viewerStage')) closeViewer(); });
+  $('viewer').addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowLeft') viewerShow(vw.i - 1);
+    else if (e.key === 'ArrowRight') viewerShow(vw.i + 1);
+  });
+  // Deslizar con el dedo para cambiar de foto.
+  $('viewerStage').addEventListener('touchstart', function (e) { vw.x0 = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+  $('viewerStage').addEventListener('touchend', function (e) {
+    if (vw.x0 == null || vw.pics.length < 2) return;
+    var dx = e.changedTouches[0].clientX - vw.x0; vw.x0 = null;
+    if (Math.abs(dx) > 40) viewerShow(vw.i + (dx < 0 ? 1 : -1));
+  });
   $('menuBtn').addEventListener('click', openMenu);
   $('menuClose').addEventListener('click', closeMenu);
   $('menu').addEventListener('close', function () { document.documentElement.classList.remove('menu-open'); $('menuBtn').focus({ preventScroll: true }); });

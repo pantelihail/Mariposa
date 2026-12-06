@@ -343,7 +343,8 @@
       price: Number(r.price), desc: r.description || '',
       photoPath: r.photo || '', photo: photoUrl(r.photo),
       visible: r.visible !== false, store: r.stock_store | 0, warehouse: r.stock_warehouse | 0,
-      counted: r.counted !== false, updatedAt: r.updated_at
+      counted: r.counted !== false, updatedAt: r.updated_at,
+      photosPaths: Array.isArray(r.photos) ? r.photos : [], photos: (Array.isArray(r.photos) ? r.photos : []).map(photoUrl)
     };
   }
   // El público solo recibe la cantidad total (no dónde está): no hay store ni warehouse.
@@ -353,7 +354,8 @@
       price: Number(r.price), desc: r.description || '',
       photoPath: r.photo || '', photo: photoUrl(r.photo),
       visible: true, total: r.stock | 0, counted: r.counted !== false, updatedAt: r.updated_at,
-      arrivedAt: r.arrived_at || null   // cuándo llegó (producto nuevo o entrada de mercancía)
+      arrivedAt: r.arrived_at || null,  // cuándo llegó (producto nuevo o entrada de mercancía)
+      photos: (Array.isArray(r.photos) ? r.photos : []).map(photoUrl)   // fotos extra, además de la principal
     };
   }
   function catFromRow(r) {
