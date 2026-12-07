@@ -828,15 +828,131 @@
     if (d.open) { if (d.close) d.close(); else d.removeAttribute('open'); }
   }
 
+  /* ----------------------- búsqueda que perdona faltas -----------------------
+     «tasa» encuentra «taza», «vaso» = «baso», «cucharas» = «cuchara», «plao» ≈ «plato».
+     Si no hay nada igual, se proponen la palabra corregida y productos parecidos. */
+  function singular(w) {
+    if (w.length > 4 && /[^aeiou]es$/.test(w)) return w.slice(0, -2);
+    if (w.length > 3 && /s$/.test(w)) return w.slice(0, -1);
+    return w;
+  }
+  function sound(w) {
+    w = fold(w).replace(/[^a-z0-9]/g, '');
+    if (!w || /^\d+$/.test(w)) return w;
+    w = singular(w);
+    w = w.replace(/ch/g, '#').replace(/h/g, '').replace(/qu/g, 'k').replace(/c(?=[ei])/g, 's')
+         .replace(/c/g, 'k').replace(/z/g, 's').replace(/v/g, 'b').replace(/ll/g, 'y').replace(/w/g, 'u')
+         .replace(/(.)\1+/g, '$1').replace(/#/g, 'ch');
+    return w;
+  }
+  function words(t) { return String(t || '').split(/[^0-9A-Za-zÀ-ÿñÑ]+/).filter(function (x) { return x.length >= 2; }); }
+  function lev(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    var prev = [], cur, i, j;
+    for (j = 0; j <= b.length; j++) prev[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      cur = [i]; var best = i;
+      for (j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (cur[j] < best) best = cur[j];
+      }
+      if (best > max) return max + 1;
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  var idxCache = {};
+  function prodWords(p) {
+    var txt = p.name + ' ' + p.desc + ' ' + p.code + ' ' + (p.sub || '');
+    var c = idxCache[p.id];
+    if (c && c.txt === txt) return c.w;
+    var w = words(txt).map(function (x) { return { raw: x, s: sound(x) }; });
+    idxCache[p.id] = { txt: txt, w: w };
+    return w;
+  }
+  // 2 = igual o empieza igual (sonando igual), 1 = parecida (una o dos letras mal), 0 = nada
+  function wordHit(qs, list) {
+    var best = 0, tol = qs.length >= 7 ? 2 : qs.length >= 4 ? 1 : 0;
+    for (var i = 0; i < list.length; i++) {
+      var ws = list[i].s;
+      if (ws === qs || (qs.length >= 2 && ws.indexOf(qs) === 0)) return 2;
+      if (tol && (lev(qs, ws, tol) <= tol || (ws.length > qs.length && lev(qs, ws.slice(0, qs.length), tol) <= tol))) best = 1;
+    }
+    return best;
+  }
+  // Puntos del producto: 0 si alguna palabra buscada no aparece; si no, la peor coincidencia (2 = segura, 1 = parecida)
+  function score(p, qs) {
+    var list = prodWords(p), worst = 2;
+    for (var i = 0; i < qs.length; i++) {
+      var h = wordHit(qs[i], list);
+      if (!h) return 0;
+      if (h < worst) worst = h;
+    }
+    return worst;
+  }
+  // Algo en común aunque no sea todo (para «quizás te interese»)
+  function partial(p, qs) {
+    var list = prodWords(p), n = 0;
+    qs.forEach(function (q) {
+      if (wordHit(q, list)) { n += 2; return; }
+      if (q.length >= 4 && list.some(function (w) { return w.s.slice(0, 3) === q.slice(0, 3) || lev(q, w.s, 2) <= 2; })) n += 1;
+    });
+    return n;
+  }
+  // «¿Quisiste decir…?»: cambia cada palabra que no existe tal cual por la del catálogo que suena igual o se parece más
+  function suggestion(qRaw) {
+    var dict = {};
+    prods().forEach(function (p) {
+      prodWords(p).forEach(function (w) { var f = fold(w.raw); if (!dict[f]) dict[f] = w; });
+    });
+    var changed = false;
+    var out = words(qRaw).map(function (q) {
+      var f = fold(q);
+      if (dict[f]) return q;
+      var sf = singular(f.replace(/[^a-z0-9]/g, ''));
+      if (Object.keys(dict).some(function (k) { return singular(k.replace(/[^a-z0-9]/g, '')) === sf; })) return q;   // solo cambia el plural: está bien escrito
+      var qs = sound(q), best = null, bd = 9;
+      Object.keys(dict).forEach(function (k) {
+        var w = dict[k];
+        var d = w.s === qs ? 0 : lev(qs, w.s, 2);
+        if (d < bd || (d === bd && best && k.length < best.length)) { bd = d; best = k; }
+      });
+      if (best && bd <= (qs.length >= 7 ? 2 : qs.length >= 4 ? 1 : 0) && best !== f) { changed = true; return dict[best].raw.toLowerCase(); }
+      return q;
+    });
+    return changed ? out.join(' ') : '';
+  }
+
   function renderGrid() {
-    var q = fold(view.q.trim());
-    var list = (view.cat === 'new' ? newProds() : prods()).filter(function (p) {
-      if (view.cat === 'new') return !q || fold(p.name + ' ' + p.desc + ' ' + p.code).indexOf(q) !== -1;
+    var qRaw = view.q.trim();
+    var qs = words(qRaw).map(sound).filter(Boolean);
+    var base = (view.cat === 'new' ? newProds() : prods()).filter(function (p) {
+      if (view.cat === 'new') return true;
       if (view.cat !== 'all' && p.cat !== view.cat) return false;
       if (view.cat !== 'all' && view.sub !== 'all' && p.sub !== view.sub) return false;
-      if (!q) return true;
-      return fold(p.name + ' ' + p.desc + ' ' + p.code).indexOf(q) !== -1;
+      return true;
     });
+    var list = base, note = '', fix = '', elsewhere = false, similar = false;
+    if (qs.length) {
+      var sure = base.filter(function (p) { return score(p, qs) === 2; });
+      list = sure.length ? sure : base.filter(function (p) { return score(p, qs) > 0; });
+      if (!list.length && base.length !== prods().length) {
+        var all = prods().filter(function (p) { return score(p, qs) === 2; });
+        if (!all.length) all = prods().filter(function (p) { return score(p, qs) > 0; });
+        if (all.length) { list = all; elsewhere = true; }
+      }
+      if (!list.length) {
+        list = prods().map(function (p) { return { p: p, n: partial(p, qs) }; })
+          .filter(function (x) { return x.n > 0; })
+          .sort(function (a, b) { return b.n - a.n; })
+          .slice(0, 8).map(function (x) { return x.p; });
+        similar = list.length > 0;
+      }
+      fix = suggestion(qRaw);
+      if (similar) note = 'No encontramos «' + qRaw + '». Quizás te interese:';
+      else if (elsewhere) note = 'En esta sección no hay «' + qRaw + '», pero sí en otras:';
+    }
+    renderNear(note, fix);
     // Primero lo que hay; lo agotado al final (se conserva el orden por nombre).
     var avail = list.filter(inStock);
     var gone = list.filter(function (p) { return !inStock(p); });
@@ -848,12 +964,29 @@
     if (!list.length) {
       none.hidden = false;
       if (!prods().length) none.textContent = 'Pronto agregaremos productos aquí.';
-      else if (q) none.textContent = 'No encontramos productos con esa búsqueda. Prueba con otra palabra o quita el filtro de categoría.';
+      else if (qs.length) none.textContent = 'No encontramos productos con esa búsqueda. Prueba con otra palabra o escríbenos por WhatsApp y te decimos si lo tenemos.';
       else none.textContent = 'Todavía no hay productos en esta sección.';
     } else {
       none.hidden = true;
     }
-    $('count').textContent = prods().length ? list.length + (list.length === 1 ? ' producto' : ' productos') : '';
+    $('count').textContent = prods().length && !similar ? list.length + (list.length === 1 ? ' producto' : ' productos') : '';
+  }
+
+  function renderNear(note, fix) {
+    var box = $('near');
+    if (!box) return;
+    box.textContent = '';
+    if (fix) {
+      box.appendChild(document.createTextNode('¿Quisiste decir '));
+      var b = el('button', 'near-fix', fix);
+      b.type = 'button';
+      b.addEventListener('click', function () { var i = $('q'); i.value = fix; view.q = fix; renderGrid(); i.focus(); });
+      box.appendChild(b);
+      box.appendChild(document.createTextNode('?'));
+      if (note) box.appendChild(el('br'));
+    }
+    if (note) box.appendChild(el('span', null, note));
+    box.hidden = !fix && !note;
   }
 
   function renderAll() {
