@@ -44,11 +44,12 @@
 </script>
 <link rel="manifest" href="tienda.webmanifest">
 <link rel="icon" href="mariposa-icon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="mariposa-icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;700&family=Montserrat:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="css/tienda.css?v=27">
+<link rel="stylesheet" href="css/tienda.css?v=28">
 </head>
 <body>
 <div class="banner" id="banner" role="status" hidden><div class="wrap" id="bannerText"></div></div>
@@ -73,17 +74,18 @@
       <div class="pop pop-end" id="waPop" hidden></div>
     </div>
     <div class="brand">
-      <svg viewBox="0 0 32 24" aria-hidden="true" focusable="false">
-        <g fill="currentColor">
-          <path d="M16 11 C11 1 1 2 3 10 C4 14 11 14 16 12 Z"/>
-          <path d="M16 12.5 C11 13 5 16 7 21 C9 24 14 20 16 14.5 Z"/>
-          <g transform="translate(32 0) scale(-1 1)">
-            <path d="M16 11 C11 1 1 2 3 10 C4 14 11 14 16 12 Z"/>
-            <path d="M16 12.5 C11 13 5 16 7 21 C9 24 14 20 16 14.5 Z"/>
-          </g>
-          <rect class="bf-body" x="15.1" y="7" width="1.8" height="14" rx="0.9"/>
+      <svg viewBox="52 82 408 336" aria-hidden="true" focusable="false">
+        <!-- Logo: cuatro platos forman la mariposa y una cuchara es el cuerpo -->
+        <g fill="none" stroke="currentColor">
+          <circle cx="166" cy="196" r="80.55" stroke-width="50.9"/>
+          <circle cx="346" cy="196" r="80.55" stroke-width="50.9"/>
+          <circle cx="194" cy="340" r="53.2" stroke-width="33.6"/>
+          <circle cx="318" cy="340" r="53.2" stroke-width="33.6"/>
         </g>
-        <path d="M15.5 7.5 C15 4 13.5 2.5 11.5 2 M16.5 7.5 C17 4 18.5 2.5 20.5 2" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"/>
+        <g stroke="#2B2724" stroke-width="10" paint-order="stroke" fill="#FBF7F0">
+          <rect x="243" y="190" width="26" height="214" rx="13"/>
+          <ellipse cx="256" cy="160" rx="30" ry="44"/>
+        </g>
       </svg>
       <h1 class="wordmark" id="brand">Mariposa</h1>
       <p class="tagline" id="tagline">Cocina, hogar y ferretería para tu casa.</p>
@@ -185,7 +187,7 @@
 <noscript><p class="noscript">Esta página necesita JavaScript para mostrar el catálogo. Actívalo en tu navegador.</p></noscript>
 <script src="config.js"></script>
 <script src="js/guard.js"></script>
-<script src="js/api.js?v=27"></script>
-<script src="js/tienda.js?v=27"></script>
+<script src="js/api.js?v=28"></script>
+<script src="js/tienda.js?v=28"></script>
 </body>
 </html>
