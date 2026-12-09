@@ -367,7 +367,7 @@
       // El costo solo llega si quien pregunta es la dueña (la base de datos no se lo da a nadie más).
       var c = Array.isArray(i.sale_item_costs) ? i.sale_item_costs[0] : i.sale_item_costs;
       return { id: i.id, productId: i.product_id, name: i.name, code: i.code || '', qty: i.qty, unitPrice: Number(i.unit_price), deducted: i.deducted | 0,
-               returned: i.returned | 0, restocked: i.restocked | 0, unitCost: c && c.unit_cost != null ? Number(c.unit_cost) : null };
+               returned: i.returned | 0, restocked: i.restocked | 0, unitCost: c && c.unit_cost != null ? Number(c.unit_cost) : null, owner: c && c.owner ? c.owner : null };
     });
     var returns = (r.sale_returns || []).slice().sort(function (a, b) { return new Date(a.created_at) - new Date(b.created_at); }).map(retFromRow);
     return {
@@ -625,7 +625,7 @@
           return q;
         }
         function shape(rows) { return (rows || []).map(saleFromRow); }
-        return run(build('*, sale_items(*, sale_item_costs(unit_cost)), sale_returns(*)')).then(shape, function (e) {
+        return run(build('*, sale_items(*, sale_item_costs(unit_cost,owner)), sale_returns(*)')).then(shape, function (e) {
           if (e && (e.code === 'network' || e.code === 'auth' || e.code === 'forbidden')) throw e;
           // Si la base de datos todavía no tiene la actualización (costos y devoluciones), al menos se leen las ventas.
           return run(build('*, sale_items(*)')).then(shape);
@@ -673,17 +673,18 @@
 
       /* ---- datos privados del producto: costo y aviso de reposición (solo la dueña) ---- */
       loadPrivate: function () {
-        return run(sb.from('product_private').select('product_id,cost,reorder_at')).then(function (rows) {
+        return run(sb.from('product_private').select('product_id,cost,reorder_at,owner')).then(function (rows) {
           var o = {};
-          (rows || []).forEach(function (r) { o[r.product_id] = { cost: r.cost == null ? null : Number(r.cost), reorderAt: r.reorder_at == null ? null : r.reorder_at | 0 }; });
+          (rows || []).forEach(function (r) { o[r.product_id] = { cost: r.cost == null ? null : Number(r.cost), reorderAt: r.reorder_at == null ? null : r.reorder_at | 0, owner: r.owner || null }; });
           return o;
         });
       },
-      savePrivate: function (productId, d) {   // d: { cost: número|null, reorderAt: entero|null }
+      savePrivate: function (productId, d) {   // d: { cost: número|null, reorderAt: entero|null, owner: texto|null }
         var cost = d && d.cost != null && d.cost !== '' ? Number(d.cost) : null;
         var re = d && d.reorderAt != null && d.reorderAt !== '' ? Number(d.reorderAt) : null;
-        if (cost == null && re == null) return run(sb.from('product_private').delete().eq('product_id', productId));
-        return run(sb.from('product_private').upsert({ product_id: productId, cost: cost, reorder_at: re }, { onConflict: 'product_id' }));
+        var owner = d && d.owner ? String(d.owner).trim().slice(0, 40) : null;
+        if (cost == null && re == null && !owner) return run(sb.from('product_private').delete().eq('product_id', productId));
+        return run(sb.from('product_private').upsert({ product_id: productId, cost: cost, reorder_at: re, owner: owner }, { onConflict: 'product_id' }));
       },
 
       /* ---- productos (dueño o asistente) ---- */

@@ -62,6 +62,15 @@
   function totalOf(p) { return p.store + p.warehouse; }
   // "Pocas unidades": por defecto 3 o menos; cada producto puede tener su propio aviso (Editar → Avisarme cuando queden).
   function reorderOf(p) { var d = priv[p.id]; return d && d.reorderAt != null ? d.reorderAt : LOW; }
+  // De quién es la mercancía (Tienda, Papá, Mamá, Mío u otro). Ferretería es de Papá si no se dice otra cosa.
+  function defaultOwner(cat) { return cat === 'ferreteria' ? 'papa' : 'tienda'; }
+  function ownerOf(p) { var d = priv[p.id]; return d && d.owner ? d.owner : defaultOwner(p.cat); }
+  function ownerChoices() {
+    var list = Cierre.OWNERS.map(function (o) { return o.slice(); }), seen = {};
+    list.forEach(function (o) { seen[o[0]] = 1; });
+    Object.keys(priv || {}).forEach(function (k) { var o = priv[k].owner; if (o && !seen[o]) { seen[o] = 1; list.push([o, o]); } });
+    return list;
+  }
   function costOf(p) { var d = priv[p.id]; return d && d.cost != null ? d.cost : null; }
   function statusOf(p) { if (p.counted === false) return 'nocount'; var t = totalOf(p); return t === 0 ? 'out' : (t <= reorderOf(p) ? 'low' : 'ok'); }
   function safeImg(u) { return typeof u === 'string' && /^(https:\/\/|data:image\/|blob:)/.test(u); }
@@ -542,7 +551,8 @@
     body.appendChild(el('div', 'ameta', meta));
     body.appendChild(el('div', 'aprice num', fmt(p.price)));
     var cp = costOf(p);
-    if (cp != null) body.appendChild(el('div', 'acost num', 'Costo ' + fmt(cp) + ' · gana ' + fmt(round2(p.price - cp))));
+    var ow = privLoaded ? ownerOf(p) : 'tienda';
+    if (cp != null || ow !== 'tienda') body.appendChild(el('div', 'acost num', (ow !== 'tienda' ? 'De ' + Cierre.ownerName(ow) + (cp != null ? ' · ' : '') : '') + (cp != null ? 'Costo ' + fmt(cp) + ' · gana ' + fmt(round2(p.price - cp)) : '')));
     li.appendChild(body);
 
     var nc0 = p.counted === false;
@@ -968,14 +978,37 @@
     var costIn = UI.input('text', pv0.cost != null ? amountText(pv0.cost) : '', 12); costIn.inputMode = 'decimal';
     var reIn = UI.input('text', pv0.reorderAt != null ? String(pv0.reorderAt) : '', 5); reIn.inputMode = 'numeric'; reIn.placeholder = String(LOW);
     var fCost = UI.field('Costo de cada uno', costIn, 'Lo que te cuesta a ti. En la misma moneda del precio.');
+    var ownSel = el('select', 'input own-sel');
+    function fillOwners(selected) {
+      UI.clear(ownSel);
+      ownerChoices().concat([['__new', 'Otro… (escribir nombre)']]).forEach(function (o) {
+        var op = el('option', null, o[1]); op.value = o[0]; ownSel.appendChild(op);
+      });
+      if (selected && !ownerChoices().some(function (o) { return o[0] === selected; })) {
+        var op2 = el('option', null, selected); op2.value = selected; ownSel.insertBefore(op2, ownSel.lastChild);
+      }
+      ownSel.value = selected;
+    }
+    var own0 = pv0.owner || null;
+    fillOwners(own0 || defaultOwner(catSel.value));
+    catSel.addEventListener('change', function () {   // al cambiar a Ferretería pasa a ser de Papá (si no elegiste otro)
+      if (!own0 && (ownSel.value === 'tienda' || ownSel.value === 'papa')) ownSel.value = defaultOwner(catSel.value);
+    });
+    ownSel.addEventListener('change', function () {
+      if (ownSel.value !== '__new') return;
+      var n = (window.prompt('¿De quién es? Escribe el nombre:') || '').trim().slice(0, 40);
+      fillOwners(n || own0 || 'tienda');
+    });
+    var fOwn = UI.field('¿De quién es la mercancía?', ownSel, 'A esa persona se le entrega el precio de compra de lo que se venda. La ganancia es tuya.');
     var fRe = UI.field('Avisarme cuando queden', reIn, 'Unidades en total (tienda + almacén). Si lo dejas vacío, aviso a las ' + LOW + '.');
     var privBox = el('div', 'privbox');
     privBox.appendChild(el('p', 'privhead', '🔒 Solo lo ves tú'));
     var rp = el('div', 'row2'); rp.appendChild(fCost); rp.appendChild(fRe); privBox.appendChild(rp);
+    privBox.appendChild(fOwn);
     var profitHint = el('p', 'hint profit-hint'); profitHint.setAttribute('aria-live', 'polite');
     privBox.appendChild(profitHint);
     if (!privLoaded) {
-      costIn.disabled = true; reIn.disabled = true;
+      costIn.disabled = true; reIn.disabled = true; ownSel.disabled = true;
       privBox.appendChild(el('p', 'hint', privError || 'Todavía no se pudo leer el costo guardado. Actualiza la pantalla e inténtalo otra vez.'));
     }
     form.appendChild(privBox);
@@ -1101,10 +1134,12 @@
         }, function (er) { uploaded.forEach(function (x) { api.removePhoto(x); }); throw er; });
       }).then(function (saved) {
         // El costo se guarda aparte. Si falla, el producto ya quedó guardado: se avisa para volver a intentarlo.
-        var changed = privLoaded && (costV !== (pv0.cost != null ? pv0.cost : null) || reV !== (pv0.reorderAt != null ? pv0.reorderAt : null));
+        var ownV = ownSel.value && ownSel.value !== '__new' ? ownSel.value : null;
+        if (ownV === defaultOwner(saved.cat) && !own0) ownV = null;   // lo normal no hace falta guardarlo
+        var changed = privLoaded && (costV !== (pv0.cost != null ? pv0.cost : null) || reV !== (pv0.reorderAt != null ? pv0.reorderAt : null) || ownV !== own0);
         if (!changed) return { saved: saved, privOk: true };
-        return api.savePrivate(saved.id, { cost: costV, reorderAt: reV }).then(function () {
-          if (costV == null && reV == null) delete priv[saved.id]; else priv[saved.id] = { cost: costV, reorderAt: reV };
+        return api.savePrivate(saved.id, { cost: costV, reorderAt: reV, owner: ownV }).then(function () {
+          if (costV == null && reV == null && !ownV) delete priv[saved.id]; else priv[saved.id] = { cost: costV, reorderAt: reV, owner: ownV };
           return { saved: saved, privOk: true };
         }, function () { return { saved: saved, privOk: false }; });
       }).then(function (r) {

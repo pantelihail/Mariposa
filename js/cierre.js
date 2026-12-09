@@ -238,11 +238,90 @@
   }
   var PROFIT_WIDTHS = [46, 12, 11, 15, 15, 15];
 
-  // Baja el Excel de ganancias de un día. Devuelve false si no hubo ventas.
+  /* Dueños de la mercancía: a cada uno se le entrega lo que costó lo suyo; la ganancia es del dueño de la tienda. */
+  var OWNERS = [['tienda', 'Tienda'], ['papa', 'Papá'], ['mama', 'Mamá'], ['mio', 'Mío']];
+  function ownerName(id) {
+    var k = OWNERS.filter(function (o) { return o[0] === id; })[0];
+    return k ? k[1] : (id || 'Tienda');
+  }
+  function payLabel(s) {
+    var p = s.payments || [];
+    if (!p.length) return '';
+    if (p.length === 1) return (M.payMethod(p[0].method) || {}).label || '';
+    return p.map(function (x) { var m = M.payMethod(x.method); return (m ? m.label : x.method) + ' ' + x.amount; }).join(' + ');
+  }
+
+  /* Libro del día: pestaña Resumen (cuánto entregar a cada dueño y cuánto ganaste)
+     y una pestaña por dueño con cada venta: producto, cantidad, precio de compra, precio de venta, total, pago y ganancia. */
+  function profitBook(sum, settings, label) {
+    function c(v, s) { return { v: v, s: s }; }
+    var by = {}, extra = [];
+    sum.valid.forEach(function (s) {
+      var pay = payLabel(s), hora = '';
+      try { hora = new Date(s.soldAt).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' }); } catch (er) { hora = ''; }
+      (s.items || []).forEach(function (i) {
+        var net = i.qty - (i.returned || 0);
+        if (net <= 0) return;
+        var o = i.owner || 'tienda';
+        if (!by[o]) { by[o] = []; if (!OWNERS.some(function (x) { return x[0] === o; })) extra.push(o); }
+        var cost = i.unitCost == null ? null : Number(i.unitCost);
+        var sale = round2(net * i.unitPrice);
+        var give = cost == null ? null : round2((i.qty - (i.restocked || 0)) * cost);
+        by[o].push({ hora: hora, name: i.name, code: i.code || '', qty: net, cost: cost, price: i.unitPrice, sale: sale, pay: pay, give: give, profit: give == null ? null : round2(sale - give) });
+      });
+    });
+    var order = ['tienda', 'papa', 'mama'].concat(by.mio ? ['mio'] : [], extra);
+    var shop = (settings && settings.name) || 'Mariposa';
+    var res = [], sheets = [];
+    var tot = { sale: 0, give: 0, profit: 0, missing: 0 };
+    order.forEach(function (o) {
+      var list = (by[o] || []).slice().sort(function (a, b) { return a.hora < b.hora ? -1 : a.hora > b.hora ? 1 : a.name.localeCompare(b.name); });
+      var rows = [[c(shop + ' · Ventas de ' + ownerName(o), 'title')]];
+      if (label) rows.push([label]);
+      rows.push([]);
+      rows.push([c('Hora', 'head'), c('Producto', 'head'), c('Código', 'head'), c('Cant.', 'head'), c('Precio de compra', 'head'), c('Precio de venta', 'head'),
+                 c('Total venta', 'head'), c('Pago', 'head'), c(o === 'mio' ? 'Lo que te costó' : 'A entregar', 'head'), c('Ganancia', 'head')]);
+      var t = { qty: 0, sale: 0, give: 0, profit: 0, missing: 0 };
+      list.forEach(function (g) {
+        t.qty += g.qty; t.sale += g.sale;
+        if (g.give == null) t.missing++; else { t.give += g.give; t.profit += g.profit; }
+        rows.push([g.hora, g.name, g.code, c(g.qty, 'int'), g.cost == null ? c('Falta el costo', 'note') : c(g.cost, 'money'), c(g.price, 'money'),
+                   c(g.sale, 'money'), g.pay, g.give == null ? '' : c(g.give, 'money'), g.profit == null ? '' : c(g.profit, 'money')]);
+      });
+      if (!list.length) rows.push([c('Sin ventas este día.', 'note')]);
+      t.sale = round2(t.sale); t.give = round2(t.give); t.profit = round2(t.profit);
+      rows.push([c('TOTAL', 'bold'), '', '', c(t.qty, 'boldint'), '', '', c(t.sale, 'boldmoney'), '', c(t.give, 'boldmoney'), c(t.profit, 'boldmoney')]);
+      rows.push([]);
+      if (o === 'mio') rows.push([c('Todo es tuyo: recuperas lo que te costó (' + t.give + ') y ganas ' + t.profit + '.', 'bold')]);
+      else rows.push([c('Entregar a ' + ownerName(o) + ':', 'bold'), '', '', '', '', '', '', '', c(t.give, 'boldmoney')]);
+      if (t.missing) rows.push([c('Ojo: ' + t.missing + (t.missing === 1 ? ' venta no tenía' : ' ventas no tenían') + ' el precio de compra puesto. Su venta está en el total, pero no en lo de entregar ni en la ganancia.', 'note')]);
+      sheets.push({ name: ownerName(o), rows: rows, widths: [8, 40, 10, 7, 14, 14, 14, 22, 14, 14] });
+      res.push([c(ownerName(o), 'bold'), c(t.sale, 'money'), o === 'mio' ? c('(tuyo) ' + t.give, '') : c(t.give, 'money'), c(t.profit, 'money'), t.missing ? c(t.missing + ' sin costo', 'note') : '']);
+      tot.sale += t.sale; if (o !== 'mio') tot.give += t.give; tot.profit += t.profit; tot.missing += t.missing;
+    });
+    var pays = {};
+    sum.valid.forEach(function (s) { (s.payments || []).forEach(function (p) { pays[p.method] = round2((pays[p.method] || 0) + p.amount); }); });
+    var R = [[c(shop + ' · Resumen del día', 'title')]];
+    if (label) R.push([label]);
+    R.push([]);
+    R.push([c('Dueño', 'head'), c('Vendido', 'head'), c('A entregar', 'head'), c('Ganancia (tuya)', 'head'), c('Nota', 'head')]);
+    R = R.concat(res);
+    R.push([c('TOTAL', 'bold'), c(round2(tot.sale), 'boldmoney'), c(round2(tot.give), 'boldmoney'), c(round2(tot.profit), 'boldmoney'), '']);
+    R.push([]);
+    R.push([c('Tu ganancia del día', 'bold'), c(round2(tot.profit), 'boldmoney')]);
+    R.push([c('Total a entregar (Tienda, Papá, Mamá...)', 'bold'), c(round2(tot.give), 'boldmoney')]);
+    R.push([]);
+    R.push([c('Cobrado', 'head'), c('Monto', 'head')]);
+    M.PAY_METHODS.forEach(function (m) { if (pays[m.id]) R.push([m.label, c(pays[m.id], 'money')]); });
+    if (tot.missing) { R.push([]); R.push([c('Ojo: hay ventas sin precio de compra. Pon el costo en esos productos (Editar → Solo lo ves tú) para que cuenten.', 'note')]); }
+    return [{ name: 'Resumen', rows: R, widths: [40, 16, 16, 16, 16] }].concat(sheets);
+  }
+
+  // Baja el Excel de ganancias de un día (Resumen + una pestaña por dueño). Devuelve false si no hubo ventas.
   function downloadProfit(sales, settings, label, fileDate) {
     var sum = summarize(sales);
     if (!sum.valid.length) return false;
-    M.saveBlob('ganancias-' + (fileDate || 'dia') + '.xlsx', M.xlsx('Ganancias', profitRows(sum, settings, label), { widths: PROFIT_WIDTHS }));
+    M.saveBlob('ventas-y-ganancias-' + (fileDate || 'dia') + '.xlsx', M.xlsxBook(profitBook(sum, settings, label)));
     return true;
   }
 
@@ -615,5 +694,5 @@
     return { close: close };
   }
 
-  global.Cierre = { summarize: summarize, text: text, csvRows: csvRows, profitRows: profitRows, downloadProfit: downloadProfit, open: open, copyText: copyText, countBox: countBox, countOff: countOff };
+  global.Cierre = { summarize: summarize, text: text, csvRows: csvRows, profitRows: profitRows, profitBook: profitBook, downloadProfit: downloadProfit, OWNERS: OWNERS, ownerName: ownerName, open: open, copyText: copyText, countBox: countBox, countOff: countOff };
 })(window);

@@ -1,6 +1,6 @@
 /* =====================================================================
    MARIPOSA · Excel (.xlsx) sin librerías
-   Arma un archivo de Excel de verdad (una hoja) con texto, números,
+   Arma un archivo de Excel de verdad (una o varias pestañas) con texto, números,
    negritas y formato de dinero. Excel, LibreOffice, Google Sheets y
    el teléfono lo abren sin preguntar por comas ni punto y coma.
 
@@ -84,15 +84,30 @@
     '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
     '</styleSheet>';
 
-  function files(name, rows, widths) {
-    var sheet = esc(String(name || 'Hoja1').replace(/[\[\]:*?\/\\]/g, ' ').slice(0, 31));
+  // sheets: [{ name, rows, widths }] -> archivos del libro (una pestaña por hoja)
+  function files(sheets) {
+    var used = {};
+    var names = sheets.map(function (sh, i) {
+      var n = String(sh.name || ('Hoja' + (i + 1))).replace(/[\[\]:*?\/\\]/g, ' ').slice(0, 31) || ('Hoja' + (i + 1));
+      while (used[n.toLowerCase()]) n = n.slice(0, 28) + ' ' + (i + 1);
+      used[n.toLowerCase()] = 1;
+      return esc(n);
+    });
+    var ct = '', wb = '', rels = '', out = [];
+    sheets.forEach(function (sh, i) {
+      var k = i + 1;
+      ct += '<Override PartName="/xl/worksheets/sheet' + k + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+      wb += '<sheet name="' + names[i] + '" sheetId="' + k + '" r:id="rId' + k + '"/>';
+      rels += '<Relationship Id="rId' + k + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + k + '.xml"/>';
+      out.push(['xl/worksheets/sheet' + k + '.xml', sheetXml(sh.rows || [], sh.widths)]);
+    });
     return [
       ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
         '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
         '<Default Extension="xml" ContentType="application/xml"/>' +
         '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
-        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+        ct +
         '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
         '</Types>'],
       ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
@@ -101,15 +116,13 @@
         '</Relationships>'],
       ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
         '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-        '<sheets><sheet name="' + sheet + '" sheetId="1" r:id="rId1"/></sheets></workbook>'],
+        '<sheets>' + wb + '</sheets></workbook>'],
       ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
-        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + rels +
+        '<Relationship Id="rId' + (sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
         '</Relationships>'],
-      ['xl/styles.xml', STYLES],
-      ['xl/worksheets/sheet1.xml', sheetXml(rows, widths)]
-    ];
+      ['xl/styles.xml', STYLES]
+    ].concat(out);
   }
 
   /* ---------- ZIP sin comprimir (lo que Excel necesita) ---------- */
@@ -156,7 +169,11 @@
 
   M.xlsx = function (name, rows, opts) {
     opts = opts || {};
-    return new Blob(zip(files(name, rows, opts.widths)), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    return M.xlsxBook([{ name: name, rows: rows, widths: opts.widths }]);
+  };
+  // Libro con varias pestañas: [{ name, rows, widths }]
+  M.xlsxBook = function (sheets) {
+    return new Blob(zip(files(sheets)), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   };
   M.saveBlob = function (filename, blob) {
     var a = document.createElement('a');
