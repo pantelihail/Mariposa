@@ -24,7 +24,7 @@
   var categories = [], products = [], byId = {}, catById = {};
   var fromCache = false, fetchedAt = 0, loaded = false, loadingCatalog = false, catalogError = '', catalogSig = '';
   var priv = {}, privLoaded = false, privError = '';   // costo y "avisar cuando queden" de cada producto (solo la dueña)
-  var view = { tab: 'inv', q: '', cat: 'all', flt: 'all', loc: 'all', sort: savedSort() };
+  var view = { tab: 'inv', q: '', cat: 'all', flt: 'all', loc: 'all', sub: 'all', sort: savedSort() };
   function savedSort() { try { return localStorage.getItem('mariposa.inv.sort') || 'name'; } catch (e) { return 'name'; } }
   var movState = { list: null, loading: false, error: '', kind: 'all', q: '' };
   var salesState = { range: 'today', list: null, counts: [], loading: false, error: '', rangeKey: '', token: 0 };
@@ -299,8 +299,9 @@
     ui.locSeg = el('div', 'locseg'); ui.locSeg.setAttribute('role', 'group'); ui.locSeg.setAttribute('aria-label', 'Dónde está la mercancía');
     p.appendChild(ui.locSeg);
     ui.catChips = el('div', 'chiprow');
+    ui.subChips = el('div', 'chiprow subrow');
     ui.fltChips = el('div', 'chiprow');
-    p.appendChild(ui.catChips); p.appendChild(ui.fltChips);
+    p.appendChild(ui.catChips); p.appendChild(ui.subChips); p.appendChild(ui.fltChips);
     var cl = el('div', 'count-row');
     ui.count = el('p', 'hint count-line');
     var sl = el('label', 'sort-pick');
@@ -379,10 +380,20 @@
 
   function renderChips() {
     renderLocSeg();
-    UI.clear(ui.catChips); UI.clear(ui.fltChips);
+    UI.clear(ui.catChips); UI.clear(ui.fltChips); UI.clear(ui.subChips);
     if (view.cat !== 'all' && !catById[view.cat]) view.cat = 'all';
     var cats = [['all', 'Todas']].concat(categories.map(function (c) { return [c.id, c.name]; }));
-    ui.catChips.appendChild(chipRow(cats, view.cat, function (v) { view.cat = v; renderChips(); renderList(); }));
+    ui.catChips.appendChild(chipRow(cats, view.cat, function (v) { view.cat = v; view.sub = 'all'; renderChips(); renderList(); }));
+    var subs = view.cat === 'all' ? [] : subItems(catById[view.cat]);
+    if (view.sub !== 'all' && !subs.some(function (s) { return s[0] === view.sub; })) view.sub = 'all';
+    ui.subChips.hidden = !subs.length;
+    if (subs.length) {
+      var sitems = [['all', 'Todo']].concat(subs).map(function (s) {
+        var n = products.filter(function (p) { return inLoc(p, view.loc) && p.cat === view.cat && (s[0] === 'all' || subMatch(p, s[0])); }).length;
+        return [s[0], s[1] + ' (' + n + ')'];
+      });
+      ui.subChips.appendChild(chipRow(sitems, view.sub, function (v) { view.sub = v; renderChips(); renderList(); }));
+    }
     var flt = view.loc === 'all'
       ? [['all', 'Todos'], ['out', 'Agotados'], ['low', 'Pocas unidades'], ['nostore', 'Falta en tienda'], ['nocount', 'Sin contar'], ['hidden', 'Ocultos']]
       : [['all', 'Todos'], ['hidden', 'Ocultos']];
@@ -393,6 +404,7 @@
   function matches(p) {
     if (!inLoc(p, view.loc)) return false;
     if (view.cat !== 'all' && p.cat !== view.cat) return false;
+    if (view.cat !== 'all' && view.sub !== 'all' && !subMatch(p, view.sub)) return false;
     if (view.flt === 'out' && statusOf(p) !== 'out') return false;
     if (view.flt === 'low' && statusOf(p) !== 'low') return false;
     if (view.flt === 'nostore' && !(p.store === 0 && p.warehouse > 0)) return false;
@@ -599,6 +611,19 @@
   /* ------------------------------------------------------------------
      Ventanas: producto, cantidades e historial
      ------------------------------------------------------------------ */
+  // Subcategorías de una categoría como [id, nombre], igual que en la tienda.
+  function subItems(c) {
+    return ((c && c.subs) || []).map(function (s) {
+      return typeof s === 'string' ? [M.fold(s), s] : [s.id || M.fold(s.name || ''), s.name || s.id];
+    }).filter(function (s) { return s[0]; });
+  }
+  function subMatch(p, id) {
+    if (!p.sub) return false;
+    var f = M.fold(p.sub).trim();
+    if (f === M.fold(id)) return true;
+    var s = subItems(catById[p.cat]).filter(function (x) { return x[0] === id; })[0];
+    return !!s && f === M.fold(s[1]).trim();
+  }
   function subsOf(c) {
     var out = [];
     ((c && c.subs) || []).forEach(function (s) {
@@ -1930,7 +1955,7 @@
     categories = []; products = []; byId = {}; catById = {};
     fromCache = false; fetchedAt = 0; loaded = false; loadingCatalog = false; catalogError = ''; catalogSig = '';
     priv = {}; privLoaded = false; privError = '';
-    view = { tab: 'inv', q: '', cat: 'all', flt: 'all', loc: 'all', sort: savedSort() };
+    view = { tab: 'inv', q: '', cat: 'all', flt: 'all', loc: 'all', sub: 'all', sort: savedSort() };
     movState = { list: null, loading: false, error: '', kind: 'all', q: '' };
     salesState = { range: 'today', list: null, counts: [], loading: false, error: '', rangeKey: '', token: 0 };
     setState = { cust: null, custError: '', team: null, teamError: '', mfa: null, mfaError: '', draftCats: null, mfaEnroll: null };

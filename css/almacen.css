@@ -276,3 +276,5 @@ button.athumb { padding: 0; border: 0; cursor: zoom-in; font: inherit; }
 .pview-x { top: 12px; right: 12px; }
 .pview-prev { left: 8px; top: 50%; transform: translateY(-50%); }
 .pview-next { right: 8px; top: 50%; transform: translateY(-50%); }
+.subrow .chip { font-size: 0.85rem; }
+.chiprow[hidden] { display: none; }
