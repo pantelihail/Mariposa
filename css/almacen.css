@@ -278,3 +278,8 @@ button.athumb { padding: 0; border: 0; cursor: zoom-in; font: inherit; }
 .pview-next { right: 8px; top: 50%; transform: translateY(-50%); }
 .subrow .chip { font-size: 0.85rem; }
 .chiprow[hidden] { display: none; }
+
+/* Inventario: los botones de categoría, subcategoría y filtro bajan de línea en vez de salirse de la pantalla */
+#panel-inv .chiprow { overflow: visible; }
+#panel-inv .chiprow .chips { flex-wrap: wrap; gap: 6px; }
+.subrow .chip { padding-inline: 10px; }
