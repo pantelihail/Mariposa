@@ -334,7 +334,8 @@
     var s = el(onClick ? 'button' : 'div', 'stat' + (cls ? ' ' + cls : '') + (onClick ? ' stat-btn' : ''));
     if (onClick) { s.type = 'button'; s.addEventListener('click', onClick); }
     s.appendChild(el('div', 'stat-label', label));
-    s.appendChild(el('div', 'stat-value', value));
+    var vl = String(value).length;
+    s.appendChild(el('div', 'stat-value' + (vl > 12 ? ' stat-value-xl' : vl > 8 ? ' stat-value-l' : ''), value));
     if (sub) s.appendChild(el('div', 'stat-sub', sub));
     return s;
   }

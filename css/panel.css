@@ -210,3 +210,9 @@ button { font: inherit; color: inherit; }
 .spinner { width: 22px; height: 22px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+
+/* Que los números grandes no se salgan del cuadro */
+.stat { min-width: 0; overflow: hidden; }
+.stat-value { white-space: nowrap; }
+.stat-value-l { font-size: clamp(1.15rem, 4.6vw, 1.45rem); }
+.stat-value-xl { font-size: clamp(0.95rem, 3.9vw, 1.25rem); }
