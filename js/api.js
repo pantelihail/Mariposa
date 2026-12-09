@@ -343,7 +343,7 @@
       price: Number(r.price), desc: r.description || '',
       photoPath: r.photo || '', photo: photoUrl(r.photo),
       visible: r.visible !== false, store: r.stock_store | 0, warehouse: r.stock_warehouse | 0,
-      counted: r.counted !== false, updatedAt: r.updated_at,
+      counted: r.counted !== false, updatedAt: r.updated_at, createdAt: r.created_at || '',
       photosPaths: Array.isArray(r.photos) ? r.photos : [], photos: (Array.isArray(r.photos) ? r.photos : []).map(photoUrl)
     };
   }

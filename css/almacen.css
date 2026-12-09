@@ -260,3 +260,19 @@ button.stat-btn.stat-warn .stat-sub::after { content: ' · toca para ver la list
 .gal-acts .btn { min-height: 34px; padding: 0 8px; font-size: 0.78rem; }
 .gal-add { width: 104px; height: 104px; border-style: dashed; white-space: normal; text-align: center; }
 @media (max-width: 480px) { .gal-it, .gal-ph, .gal-add { width: 92px; } .gal-ph, .gal-add { height: 92px; } }
+
+/* Ordenar la lista */
+.count-row { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; margin: 2px 0 8px; }
+.count-row .count-line { margin: 0; }
+.sort-pick { display: inline-flex; align-items: center; gap: 6px; }
+.sort-sel { font: inherit; font-size: 0.9rem; min-height: 36px; padding: 4px 8px; border-radius: 8px; border: 1px solid rgba(0,0,0,0.2); background: #fff; color: inherit; }
+
+/* Foto en grande */
+button.athumb { padding: 0; border: 0; cursor: zoom-in; font: inherit; }
+.pview { position: fixed; inset: 0; z-index: 1000; background: rgba(15,12,10,0.92); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; }
+.pview-img { max-width: 100%; max-height: calc(100% - 64px); object-fit: contain; border-radius: 8px; background: #fff; }
+.pview-cap { color: #fff; margin: 10px 0 0; text-align: center; font-size: 0.95rem; }
+.pview-x, .pview-nav { position: absolute; border: 0; background: rgba(255,255,255,0.15); color: #fff; border-radius: 999px; width: 48px; height: 48px; font-size: 30px; line-height: 1; cursor: pointer; }
+.pview-x { top: 12px; right: 12px; }
+.pview-prev { left: 8px; top: 50%; transform: translateY(-50%); }
+.pview-next { right: 8px; top: 50%; transform: translateY(-50%); }
