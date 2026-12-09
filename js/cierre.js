@@ -272,7 +272,7 @@
     });
     var order = ['tienda', 'papa', 'mama'].concat(by.mio ? ['mio'] : [], extra);
     var shop = (settings && settings.name) || 'Mariposa';
-    var res = [], sheets = [];
+    var res = [], sheets = [], sold = [];
     var tot = { sale: 0, give: 0, profit: 0, missing: 0 };
     order.forEach(function (o) {
       var list = (by[o] || []).slice().sort(function (a, b) { return a.hora < b.hora ? -1 : a.hora > b.hora ? 1 : a.name.localeCompare(b.name); });
@@ -296,6 +296,15 @@
       else rows.push([c('Entregar a ' + ownerName(o) + ':', 'bold'), '', '', '', '', '', '', '', c(t.give, 'boldmoney')]);
       if (t.missing) rows.push([c('Ojo: ' + t.missing + (t.missing === 1 ? ' venta no tenía' : ' ventas no tenían') + ' el precio de compra puesto. Su venta está en el total, pero no en lo de entregar ni en la ganancia.', 'note')]);
       sheets.push({ name: ownerName(o), rows: rows, widths: [8, 40, 10, 7, 14, 14, 14, 22, 14, 14] });
+      var grp = [], gi = {};
+      list.forEach(function (g) {
+        var k = g.code + '|' + g.name;
+        if (!(k in gi)) { gi[k] = grp.length; grp.push({ name: g.name, qty: 0, sale: 0, give: 0, profit: 0, missing: false }); }
+        var x = grp[gi[k]];
+        x.qty += g.qty; x.sale = round2(x.sale + g.sale);
+        if (g.give == null) x.missing = true; else { x.give = round2(x.give + g.give); x.profit = round2(x.profit + g.profit); }
+      });
+      sold.push({ o: o, grp: grp, t: t });
       res.push([c(ownerName(o), 'bold'), c(t.sale, 'money'), o === 'mio' ? c('(tuyo) ' + t.give, '') : c(t.give, 'money'), c(t.profit, 'money'), t.missing ? c(t.missing + ' sin costo', 'note') : '']);
       tot.sale += t.sale; if (o !== 'mio') tot.give += t.give; tot.profit += t.profit; tot.missing += t.missing;
     });
@@ -310,6 +319,17 @@
     R.push([]);
     R.push([c('Tu ganancia del día', 'bold'), c(round2(tot.profit), 'boldmoney')]);
     R.push([c('Total a entregar (Tienda, Papá, Mamá...)', 'bold'), c(round2(tot.give), 'boldmoney')]);
+    R.push([]);
+    R.push([c('Lo vendido de cada uno', 'title')]);
+    sold.forEach(function (d) {
+      R.push([]);
+      R.push([c(ownerName(d.o), 'head'), c('Cant.', 'head'), c('Vendido', 'head'), c(d.o === 'mio' ? 'Lo que te costó' : 'A entregar', 'head'), c('Ganancia', 'head')]);
+      if (!d.grp.length) R.push([c('Sin ventas este día.', 'note')]);
+      d.grp.forEach(function (x) {
+        R.push([x.name, c(x.qty, 'int'), c(x.sale, 'money'), x.missing ? c('Falta el costo', 'note') : c(x.give, 'money'), x.missing ? '' : c(x.profit, 'money')]);
+      });
+      if (d.grp.length) R.push([c('Total ' + ownerName(d.o), 'bold'), c(d.t.qty, 'boldint'), c(d.t.sale, 'boldmoney'), c(d.t.give, 'boldmoney'), c(d.t.profit, 'boldmoney')]);
+    });
     R.push([]);
     R.push([c('Cobrado', 'head'), c('Monto', 'head')]);
     M.PAY_METHODS.forEach(function (m) { if (pays[m.id]) R.push([m.label, c(pays[m.id], 'money')]); });
