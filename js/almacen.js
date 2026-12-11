@@ -55,6 +55,8 @@
     var v = Number(s);
     return v <= (max || 1000000) ? v : null;
   }
+  // Precio del juego en la página. Quita los centavos que salen solo por dividir (igual que public_products en la base).
+  function packPrice(pr, n) { var t = round2(pr * n), r = Math.round(t); return Math.abs(t - r) <= 0.005 * n + 1e-9 ? r : t; }
   function fail(e) { UI.toast(M.errorText(M.toError(e)), 'bad'); }
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
   function dateKey(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
@@ -549,7 +551,7 @@
     body.appendChild(top);
     var meta = [p.code, catName(p.cat) + (p.sub ? ' · ' + p.sub : '')].filter(Boolean).join(' · ');
     body.appendChild(el('div', 'ameta', meta));
-    body.appendChild(el('div', 'aprice num', p.price > 0 ? fmt(p.price) : 'Sin precio'));
+    body.appendChild(el('div', 'aprice num', (p.price > 0 ? fmt(p.price) : 'Sin precio') + (p.pack > 1 ? ' · en la página: juego de ' + p.pack + (p.price > 0 ? ' a ' + fmt(packPrice(p.price, p.pack)) : '') : '')));
     var cp = costOf(p);
     var ow = privLoaded ? ownerOf(p) : 'tienda';
     if (cp != null || ow !== 'tienda') body.appendChild(el('div', 'acost num', (ow !== 'tienda' ? 'De ' + Cierre.ownerName(ow) + (cp != null ? ' · ' : '') : '') + (cp != null ? 'Costo ' + fmt(cp) + (p.price > 0 ? ' · gana ' + fmt(round2(p.price - cp)) : '') : '')));
@@ -930,7 +932,7 @@
     var isNew = !p;
     if (!categories.length) { UI.toast('Primero crea una categoría en Ajustes.', 'bad'); return; }
     var cur = p || { id: '', name: '', code: '', cat: (view.cat !== 'all' && catById[view.cat]) ? view.cat : categories[0].id,
-                     sub: '', price: 0, desc: '', photoPath: '', photo: '', visible: true, store: 0, warehouse: 0 };
+                     sub: '', price: 0, pack: 1, desc: '', photoPath: '', photo: '', visible: true, store: 0, warehouse: 0 };
     var urls = [];
     var MAX_PICS = 7;   // 1 principal + 6 extra
     // Fotos del producto: la primera es la principal. {path, url} si ya está subida, {blob, url} si es nueva.
@@ -972,6 +974,17 @@
     var fPrice = UI.field('Precio de venta', price, (bt ? 'En ' + bt + '. El trabajador siempre cobra este precio.' : 'Aún no dijiste en qué moneda están los precios: puedes hacerlo en Ajustes → Datos de la tienda.') + ' Puedes dejarlo vacío y ponerlo después.');
     var fCode = UI.field('Código', code, isNew ? 'Se pone solo; puedes cambiarlo.' : '');
     var r2 = el('div', 'row2'); r2.appendChild(fPrice); r2.appendChild(fCode); form.appendChild(r2);
+
+    // Venta por juego SOLO en la página: el almacén y el vendedor siguen por unidad.
+    var packIn = UI.input('text', cur.pack > 1 ? String(cur.pack) : '', 4); packIn.inputMode = 'numeric'; packIn.placeholder = 'Suelto';
+    var fPack = UI.field('En la página, vender por juego de', packIn, 'Por ejemplo 6. Vacío = se vende suelto. El precio de arriba sigue siendo el de una unidad.');
+    form.appendChild(fPack);
+    var packHint = el('p', 'hint profit-hint'); packHint.setAttribute('aria-live', 'polite'); form.appendChild(packHint);
+    function showPack() {
+      var pr = parseDecimal(price.value), n = parseWhole(packIn.value, 1000);
+      packHint.textContent = pr && n > 1 ? 'En la página saldrá: juego de ' + n + ' a ' + fmt(packPrice(pr, n)) + '. Al vender en la tienda se ponen ' + n + ' unidades.' : '';
+    }
+    price.addEventListener('input', showPack); packIn.addEventListener('input', showPack); showPack();
 
     // Costo y aviso de reposición: solo los ve la dueña (viven en una tabla aparte, la tienda pública nunca los recibe)
     var pv0 = priv[cur.id] || {};
@@ -1103,6 +1116,9 @@
       // Sin precio se guarda como 0: queda en el almacén, pero no sale en la tienda ni se puede vender.
       var pr = price.value.trim() === '' ? 0 : parseDecimal(price.value);
       fPrice.setError(pr === null ? 'Escribe un precio válido, por ejemplo 12.50, o déjalo vacío.' : ''); if (pr === null) ok = false;
+      var pk = packIn.value.trim() === '' ? 1 : parseWhole(packIn.value, 1000);
+      if (pk === 0) pk = null;
+      fPack.setError(pk === null ? 'Escribe cuántas unidades trae el juego, por ejemplo 6, o déjalo vacío.' : ''); if (pk === null) ok = false;
       var st = 0, wh = 0;
       if (isNew) {
         st = parseWhole(stIn.value.trim() === '' ? '0' : stIn.value); wh = parseWhole(whIn.value.trim() === '' ? '0' : whIn.value);
@@ -1127,7 +1143,7 @@
       }, Promise.resolve());
       UI.busy(btns.go, chain.then(function () {
         var paths = gal.map(function (g) { return g.path; }).filter(Boolean);
-        var rec = { id: isNew ? '' : p.id, name: nm, code: cd, cat: catSel.value, sub: subSel.value, price: pr, desc: desc.value.trim(),
+        var rec = { id: isNew ? '' : p.id, name: nm, code: cd, cat: catSel.value, sub: subSel.value, price: pr, pack: pk, desc: desc.value.trim(),
                     photoPath: paths[0] || '', photosPaths: paths.slice(1), visible: chk.checked, store: st, warehouse: wh };
         return api.saveProduct(rec).then(function (saved) {
           oldPaths.forEach(function (x) { if (paths.indexOf(x) === -1) api.removePhoto(x); });   // las que quitaste

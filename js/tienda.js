@@ -140,6 +140,9 @@
   function round2(n) { return Math.round(n * 100) / 100; }
   function trunc(t, n) { t = String(t == null ? '' : t); return t.length > n ? t.slice(0, n - 1) + '…' : t; }
   function cartEnabled() { return waNumbers().length > 0; }
+  // Productos que se ofrecen por juego (platos de 6 en 6): el precio y la cantidad ya son del juego completo.
+  function isPack(p) { return p.pack > 1; }
+  function packText(p, n) { return (n === 1 ? 'juego de ' : 'juegos de ') + p.pack; }
   function productById(id) {
     var l = prods();
     for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i];
@@ -270,7 +273,8 @@
     var L = ['Hola, quisiera hacer este pedido en ' + S().name + ':', ''];
     cartOrder.forEach(function (id) {
       var p = productById(id); if (!p) return;
-      L.push('• ' + cart[id] + ' × ' + trunc(p.name, 70) + (p.code ? ' (' + trunc(p.code, 20) + ')' : '') + ' — ' + money(round2(cart[id] * p.price)));
+      L.push('• ' + cart[id] + (isPack(p) ? ' ' + packText(p, cart[id]) : '') + ' × ' + trunc(p.name, 70) + (p.code ? ' (' + trunc(p.code, 20) + ')' : '') +
+             (isPack(p) ? ' = ' + cart[id] * p.pack + ' unidades' : '') + ' — ' + money(round2(cart[id] * p.price)));
     });
     L.push('', 'Total: ' + money(cartTotal()));
     if (name) L.push('Nombre: ' + name);
@@ -371,7 +375,7 @@
       var li = el('li', 'cl');
       var info = el('div', 'cl-info');
       info.appendChild(el('div', 'cl-name', p.name));
-      info.appendChild(el('div', 'cl-sub', cart[id] + ' × ' + money(p.price) + ' = ' + money(round2(cart[id] * p.price))));
+      info.appendChild(el('div', 'cl-sub', cart[id] + (isPack(p) ? ' ' + packText(p, cart[id]) : '') + ' × ' + money(p.price) + ' = ' + money(round2(cart[id] * p.price))));
       var step = el('div', 'cart-step');
       var mn = el('button', 'cs-btn', '−'); mn.type = 'button'; mn.setAttribute('aria-label', 'Quitar una unidad de ' + p.name);
       var qn = el('span', 'cs-qty', String(cart[id]));
@@ -702,11 +706,12 @@
   }
 
   /* -------------------------------- tarjetas -------------------------------- */
-  function stockPill(n) {
+  function stockPill(n, p) {
     var low = n <= 3;
     var s = el('span', 'st ' + (low ? 'low' : 'has'));
-    s.appendChild(document.createTextNode((low ? 'Quedan ' : 'Disponibles ')));
+    s.appendChild(document.createTextNode((low ? 'Quedan ' : isPack(p) ? 'Hay ' : 'Disponibles ')));
     s.appendChild(el('b', null, String(n)));
+    if (isPack(p)) s.appendChild(document.createTextNode(n === 1 ? ' juego' : ' juegos'));
     return s;
   }
 
@@ -773,21 +778,23 @@
 
     var meta = el('div', 'meta');
     meta.appendChild(el('h2', 'name', p.name));
-    meta.appendChild(el('span', 'price', money(p.price)));
+    var pr = el('span', 'price', money(p.price));
+    if (isPack(p)) pr.appendChild(el('span', 'price-pack', 'Juego de ' + p.pack));
+    meta.appendChild(pr);
     art.appendChild(meta);
 
     if (p.desc) art.appendChild(el('p', 'desc', p.desc));
 
     if (!out) {
       var st = el('p', 'stock');
-      st.appendChild(uncounted(p) ? el('span', 'st has', 'Disponible') : stockPill(total(p)));
+      st.appendChild(uncounted(p) ? el('span', 'st has', 'Disponible') : stockPill(total(p), p));
       art.appendChild(st);
       var ctl = cartControl(p);
       if (ctl) art.appendChild(ctl);
       var ask = waChooser({
         label: 'Consultar',
         caption: 'Por WhatsApp, escribir al:',
-        message: 'Hola, me interesa: ' + p.name + (p.code ? ' (' + p.code + ')' : ''),
+        message: 'Hola, me interesa: ' + p.name + (isPack(p) ? ', juego de ' + p.pack : '') + (p.code ? ' (' + p.code + ')' : ''),
         wrapCls: 'ask-wrap', btnCls: 'ask', panelCls: 'ask-panel', listCls: 'ask-list', linkCls: 'ask-link'
       });
       if (ask) art.appendChild(ask);

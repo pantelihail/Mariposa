@@ -343,6 +343,7 @@
       price: Number(r.price), desc: r.description || '',
       photoPath: r.photo || '', photo: photoUrl(r.photo),
       visible: r.visible !== false, store: r.stock_store | 0, warehouse: r.stock_warehouse | 0,
+      pack: r.page_pack > 1 ? r.page_pack | 0 : 1,   // en la página se ofrece por juegos de N (aquí todo sigue por unidad)
       counted: r.counted !== false, updatedAt: r.updated_at, createdAt: r.created_at || '',
       photosPaths: Array.isArray(r.photos) ? r.photos : [], photos: (Array.isArray(r.photos) ? r.photos : []).map(photoUrl)
     };
@@ -354,6 +355,7 @@
       price: Number(r.price), desc: r.description || '',
       photoPath: r.photo || '', photo: photoUrl(r.photo),
       visible: true, total: r.stock | 0, counted: r.counted !== false, updatedAt: r.updated_at,
+      pack: r.pack > 1 ? r.pack | 0 : 1,   // si es un juego, price y total ya vienen por juego completo
       arrivedAt: r.arrived_at || null,  // cuándo llegó (producto nuevo o entrada de mercancía)
       photos: (Array.isArray(r.photos) ? r.photos : []).map(photoUrl)   // fotos extra, además de la principal
     };
@@ -693,6 +695,7 @@
           code: p.code || '', name: p.name, category_id: p.cat, sub: p.sub || null, price: p.price,
           description: p.desc || '', photo: p.photoPath || null, visible: p.visible !== false
         };
+        if (p.pack) row.page_pack = p.pack;
         if (Array.isArray(p.photosPaths)) row.photos = p.photosPaths.slice(0, 6);   // fotos extra
         if (p.id) return run(sb.from('products').update(row).eq('id', p.id).select().single()).then(prodFromRow);
         row.stock_store = p.store | 0; row.stock_warehouse = p.warehouse | 0;
