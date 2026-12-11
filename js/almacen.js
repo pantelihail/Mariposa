@@ -549,10 +549,10 @@
     body.appendChild(top);
     var meta = [p.code, catName(p.cat) + (p.sub ? ' · ' + p.sub : '')].filter(Boolean).join(' · ');
     body.appendChild(el('div', 'ameta', meta));
-    body.appendChild(el('div', 'aprice num', fmt(p.price)));
+    body.appendChild(el('div', 'aprice num', p.price > 0 ? fmt(p.price) : 'Sin precio'));
     var cp = costOf(p);
     var ow = privLoaded ? ownerOf(p) : 'tienda';
-    if (cp != null || ow !== 'tienda') body.appendChild(el('div', 'acost num', (ow !== 'tienda' ? 'De ' + Cierre.ownerName(ow) + (cp != null ? ' · ' : '') : '') + (cp != null ? 'Costo ' + fmt(cp) + ' · gana ' + fmt(round2(p.price - cp)) : '')));
+    if (cp != null || ow !== 'tienda') body.appendChild(el('div', 'acost num', (ow !== 'tienda' ? 'De ' + Cierre.ownerName(ow) + (cp != null ? ' · ' : '') : '') + (cp != null ? 'Costo ' + fmt(cp) + (p.price > 0 ? ' · gana ' + fmt(round2(p.price - cp)) : '') : '')));
     li.appendChild(body);
 
     var nc0 = p.counted === false;
@@ -588,7 +588,7 @@
     bVis.addEventListener('click', function () {
       var next = {}; for (var k in p) next[k] = p[k]; next.visible = !p.visible;
       UI.busy(bVis, api.saveProduct(next).then(function (saved) {
-        applyProduct(saved); UI.toast(saved.visible ? 'Ahora se ve en la tienda.' : 'Oculto: ya no se ve en la tienda.', 'ok');
+        applyProduct(saved); UI.toast(saved.visible ? (saved.price > 0 ? 'Ahora se ve en la tienda.' : 'Saldrá en la tienda cuando le pongas precio.') : 'Oculto: ya no se ve en la tienda.', 'ok');
       }, fail));
     });
     var bDel = el('button', 'btn btn-sm btn-danger btn-block', 'Eliminar'); bDel.type = 'button';
@@ -967,9 +967,9 @@
     catSel.addEventListener('change', function () { wantSub = ''; fillSubs(); if (!codeTouched) autoCode(); });
     subSel.addEventListener('change', function () { wantSub = subSel.value; });
 
-    var price = UI.input('text', isNew ? '' : amountText(cur.price), 12); price.inputMode = 'decimal';
+    var price = UI.input('text', cur.price > 0 ? amountText(cur.price) : '', 12); price.inputMode = 'decimal';
     var bt = baseText();
-    var fPrice = UI.field('Precio de venta', price, bt ? 'En ' + bt + '. El trabajador siempre cobra este precio.' : 'Aún no dijiste en qué moneda están los precios: puedes hacerlo en Ajustes → Datos de la tienda.');
+    var fPrice = UI.field('Precio de venta', price, (bt ? 'En ' + bt + '. El trabajador siempre cobra este precio.' : 'Aún no dijiste en qué moneda están los precios: puedes hacerlo en Ajustes → Datos de la tienda.') + ' Puedes dejarlo vacío y ponerlo después.');
     var fCode = UI.field('Código', code, isNew ? 'Se pone solo; puedes cambiarlo.' : '');
     var r2 = el('div', 'row2'); r2.appendChild(fPrice); r2.appendChild(fCode); form.appendChild(r2);
 
@@ -1014,7 +1014,7 @@
     form.appendChild(privBox);
     function showProfit() {
       var pr = parseDecimal(price.value), c = parseDecimal(costIn.value);
-      if (pr === null || c === null || costIn.value.trim() === '') { profitHint.textContent = ''; return; }
+      if (!pr || c === null || costIn.value.trim() === '') { profitHint.textContent = ''; return; }
       var g = round2(pr - c);
       profitHint.textContent = g >= 0
         ? 'Ganas ' + fmt(g) + ' por unidad' + (pr > 0 ? ' (' + Math.round(100 * g / pr) + '% del precio).' : '.')
@@ -1100,8 +1100,9 @@
       var ok = true;
       var nm = name.value.trim();
       fName.setError(nm ? '' : 'Escribe el nombre del producto.'); if (!nm) ok = false;
-      var pr = parseDecimal(price.value);
-      fPrice.setError(pr === null ? 'Escribe un precio válido, por ejemplo 12.50.' : ''); if (pr === null) ok = false;
+      // Sin precio se guarda como 0: queda en el almacén, pero no sale en la tienda ni se puede vender.
+      var pr = price.value.trim() === '' ? 0 : parseDecimal(price.value);
+      fPrice.setError(pr === null ? 'Escribe un precio válido, por ejemplo 12.50, o déjalo vacío.' : ''); if (pr === null) ok = false;
       var st = 0, wh = 0;
       if (isNew) {
         st = parseWhole(stIn.value.trim() === '' ? '0' : stIn.value); wh = parseWhole(whIn.value.trim() === '' ? '0' : whIn.value);
@@ -1144,7 +1145,7 @@
         }, function () { return { saved: saved, privOk: false }; });
       }).then(function (r) {
         applyProduct(r.saved); UI.modal.close();
-        if (r.privOk) UI.toast(isNew ? 'Producto creado.' : 'Cambios guardados.', 'ok');
+        if (r.privOk) UI.toast((isNew ? 'Producto creado.' : 'Cambios guardados.') + (r.saved.price > 0 ? '' : ' No sale en la tienda hasta que le pongas precio.'), 'ok');
         else UI.toast('El producto se guardó, pero el costo no. Ábrelo con Editar y vuelve a intentarlo.', 'bad');
       }, function (er) {
         var x = M.toError(er);

@@ -279,7 +279,7 @@
     var body = el('span', 'prod-body');
     var top = el('span', 'prod-top');
     top.appendChild(el('span', 'prod-name', p.name));
-    top.appendChild(el('span', 'prod-price num', fmt(p.price)));
+    top.appendChild(el('span', 'prod-price num', p.price > 0 ? fmt(p.price) : 'Sin precio'));
     body.appendChild(top);
     var meta = el('span', 'prod-meta');
     if (noCount(p)) meta.appendChild(el('span', 'pill pill-store', 'Disponible · sin contar'));
@@ -351,6 +351,7 @@
      ------------------------------------------------------------------ */
   function addToTicket(id) {
     if (!byId[id]) return;
+    if (!(byId[id].price > 0)) { UI.toast('Este producto todavía no tiene precio. El dueño lo pone en Almacén → Editar.', 'bad'); return; }
     ticket[id] = (ticket[id] || 0) + 1;
     if (order.indexOf(id) === -1) order.push(id);
     afterTicketChange(id);
