@@ -549,7 +549,7 @@
     else if (p.store === 0) top.appendChild(el('span', 'badge badge-warn', 'Falta en tienda'));
     if (!p.visible) top.appendChild(el('span', 'badge', 'Oculto'));
     body.appendChild(top);
-    var meta = [p.code, catName(p.cat) + (p.sub ? ' · ' + p.sub : '')].filter(Boolean).join(' · ');
+    var meta = [p.code, catName(p.cat) + (p.sub ? ' · ' + subLabel(p) : '')].filter(Boolean).join(' · ');
     body.appendChild(el('div', 'ameta', meta));
     body.appendChild(el('div', 'aprice num', (p.price > 0 ? fmt(p.price) : 'Sin precio') + (p.pack > 1 ? ' · en la página: juego de ' + p.pack + (p.price > 0 ? ' a ' + fmt(packPrice(p.price, p.pack)) : '') : '')));
     var cp = costOf(p);
@@ -636,6 +636,11 @@
     if (f === M.fold(id)) return true;
     var s = subItems(catById[p.cat]).filter(function (x) { return x[0] === id; })[0];
     return !!s && f === M.fold(s[1]).trim();
+  }
+  function subLabel(p) {
+    var f = M.fold(p.sub).trim();
+    var s = subItems(catById[p.cat]).filter(function (x) { return x[0] === p.sub || M.fold(x[1]).trim() === f; })[0];
+    return s ? s[1] : p.sub;
   }
   function subsOf(c) {
     var out = [];
@@ -952,12 +957,18 @@
     var fCat = UI.field('Categoría', catSel), fSub = UI.field('Subcategoría', subSel);
     var r1 = el('div', 'row2'); r1.appendChild(fCat); r1.appendChild(fSub); form.appendChild(r1);
     function fillSubs() {
-      var subs = subsOf(catById[catSel.value]);
-      if (wantSub && subs.indexOf(wantSub) === -1 && catSel.value === cur.cat) subs = subs.concat([wantSub]);
+      // Se guarda el id de la subcategoría (platos, copas…), igual que la usan la tienda y Ventas.
+      var subs = subItems(catById[catSel.value]);
+      var want = '';
+      if (wantSub) {
+        var wf = M.fold(wantSub).trim();
+        subs.forEach(function (s) { if (!want && (s[0] === wantSub || M.fold(s[0]) === wf || M.fold(s[1]).trim() === wf)) want = s[0]; });
+        if (!want && catSel.value === cur.cat) { subs = subs.concat([[wantSub, wantSub]]); want = wantSub; }
+      }
       UI.clear(subSel);
       var o0 = el('option', null, 'Sin subcategoría'); o0.value = ''; subSel.appendChild(o0);
-      subs.forEach(function (s) { var o = el('option', null, s); o.value = s; subSel.appendChild(o); });
-      subSel.value = subs.indexOf(wantSub) !== -1 ? wantSub : '';
+      subs.forEach(function (s) { var o = el('option', null, s[1]); o.value = s[0]; subSel.appendChild(o); });
+      subSel.value = want;
     }
     fillSubs();
 

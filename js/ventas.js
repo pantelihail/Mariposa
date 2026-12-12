@@ -21,7 +21,7 @@
   var settings = { currency: '$', baseCurrency: '', mnPerUsd: 0 };
   var categories = [], rawProducts = [], products = [], byId = {};
   var fromCache = false, fetchedAt = 0, catalogLoaded = false, loadingCatalog = false, catalogError = '', catalogSig = '';
-  var view = { tab: 'vender', cat: 'all', q: '' };
+  var view = { tab: 'vender', cat: 'all', sub: 'all', q: '' };
   var ticket = {}, order = [];
   var credit = 0;             // crédito de un cambio en curso (valor de lo que el cliente devolvió), en la moneda de la lista
   var queue = [];
@@ -145,24 +145,29 @@
 
     // ---- Vender ----
     ui.vender = el('section'); ui.vender.setAttribute('aria-label', 'Vender');
-    var vw = el('div', 'vwrap');
+    var vw = el('div', 'vwrap vgrid');
+    var left = el('div', 'vleft');
     var row = el('div', 'vbar');
     ui.search = el('input', 'search'); ui.search.type = 'search'; ui.search.placeholder = 'Buscar producto o código';
     ui.search.setAttribute('aria-label', 'Buscar producto o código'); ui.search.autocomplete = 'off';
     ui.search.addEventListener('input', function () { view.q = ui.search.value; renderList(); });
     row.appendChild(ui.search);
     row.appendChild(iconButton('Actualizar productos', function () { refreshAll(true); }));
-    vw.appendChild(row);
+    left.appendChild(row);
     ui.credit = el('div', 'callout swap-box'); ui.credit.hidden = true; ui.credit.setAttribute('role', 'status');
-    vw.appendChild(ui.credit);
+    left.appendChild(ui.credit);
     ui.cats = el('div', 'cats'); ui.cats.setAttribute('role', 'group'); ui.cats.setAttribute('aria-label', 'Categorías');
-    vw.appendChild(ui.cats);
+    left.appendChild(ui.cats);
+    ui.subs = el('div', 'cats subs'); ui.subs.setAttribute('role', 'group'); ui.subs.setAttribute('aria-label', 'Subcategorías'); ui.subs.hidden = true;
+    left.appendChild(ui.subs);
     ui.count = el('p', 'vcount muted');
-    vw.appendChild(ui.count);
+    left.appendChild(ui.count);
     ui.list = el('ul', 'plist');
-    vw.appendChild(ui.list);
+    left.appendChild(ui.list);
     ui.state = el('div', 'vstate');
-    vw.appendChild(ui.state);
+    left.appendChild(ui.state);
+    vw.appendChild(left);
+    vw.appendChild(buildSalePanel());
     ui.vender.appendChild(vw);
     ui.main.appendChild(ui.vender);
 
@@ -238,6 +243,7 @@
     var q = M.fold(view.q.trim());
     return products.filter(function (p) {
       if (view.cat !== 'all' && p.cat !== view.cat) return false;
+      if (view.cat !== 'all' && view.sub !== 'all' && !subMatch(p, view.sub)) return false;
       return !q || M.fold(p.name + ' ' + p.code).indexOf(q) !== -1;
     });
   }
@@ -248,10 +254,36 @@
     [{ id: 'all', name: 'Todo' }].concat(categories).forEach(function (c) {
       var b = el('button', 'chip', c.name); b.type = 'button';
       b.setAttribute('aria-pressed', String(view.cat === c.id));
-      b.addEventListener('click', function () { view.cat = c.id; renderChips(); renderList(); });
+      b.addEventListener('click', function () { view.cat = c.id; view.sub = 'all'; renderChips(); renderList(); });
       ui.cats.appendChild(b);
     });
     ui.cats.hidden = categories.length === 0;
+    // Subcategorías de la categoría elegida (Platos, Copas, Tazas…), solo las que tienen productos.
+    UI.clear(ui.subs);
+    var cat = categories.filter(function (c) { return c.id === view.cat; })[0];
+    var subs = subItems(cat).filter(function (s) { return products.some(function (p) { return p.cat === cat.id && subMatch(p, s[0]); }); });
+    if (view.sub !== 'all' && !subs.some(function (s) { return s[0] === view.sub; })) view.sub = 'all';
+    ui.subs.hidden = !subs.length;
+    [['all', 'Todo ' + (cat ? cat.name.toLowerCase() : '')]].concat(subs).forEach(function (s) {
+      var b = el('button', 'chip chip-sub', s[1]); b.type = 'button';
+      b.setAttribute('aria-pressed', String(view.sub === s[0]));
+      b.addEventListener('click', function () { view.sub = s[0]; renderChips(); renderList(); });
+      ui.subs.appendChild(b);
+    });
+  }
+  // Subcategorías como [id, nombre]. El producto guarda el id (o, en productos viejos, el nombre).
+  function subItems(c) {
+    return ((c && c.subs) || []).map(function (s) {
+      return typeof s === 'string' ? [M.fold(s), s] : [s.id || M.fold(s.name || ''), s.name || s.id];
+    }).filter(function (s) { return s[0]; });
+  }
+  function subMatch(p, id) {
+    if (!p.sub) return false;
+    if (p.sub === id) return true;
+    var f = M.fold(p.sub).trim();
+    if (f === M.fold(id)) return true;
+    var s = subItems(categories.filter(function (c) { return c.id === p.cat; })[0]).filter(function (x) { return x[0] === id; })[0];
+    return !!s && f === M.fold(s[1]).trim();
   }
 
   function safeImg(u) { return typeof u === 'string' && /^(https:\/\/|data:image\/|blob:)/.test(u); }
@@ -272,7 +304,7 @@
     var li = el('li', 'prow' + (qty ? ' in' : '') + (p.store === 0 && !noCount(p) ? ' nostock' : ''));
     li.setAttribute('data-id', p.id);
     var btn = el('button', 'prod'); btn.type = 'button';
-    btn.setAttribute('aria-label', 'Agregar ' + p.name + (qty ? '. Lleva ' + qty : ''));
+    btn.setAttribute('aria-label', 'Agregar ' + p.name + ' a la venta' + (qty ? '. Ya lleva ' + qty : ''));
     var ph = thumb(p, 'prod-ph');
     if (qty) ph.appendChild(el('span', 'prod-qty num', String(qty)));
     btn.appendChild(ph);
@@ -291,7 +323,7 @@
     body.appendChild(meta);
     if (p.store === 0 && !noCount(p)) body.appendChild(el('span', 'prod-warn', 'Sin existencia en tienda'));
     btn.appendChild(body);
-    btn.addEventListener('click', function () { addToTicket(p.id); });
+    btn.addEventListener('click', function () { openQty(p.id); });
     li.appendChild(btn);
     if (qty) {
       var minus = el('button', 'minus', '−'); minus.type = 'button';
@@ -349,13 +381,184 @@
   /* ------------------------------------------------------------------
      Ticket
      ------------------------------------------------------------------ */
-  function addToTicket(id) {
-    if (!byId[id]) return;
-    if (!(byId[id].price > 0)) { UI.toast('Este producto todavía no tiene precio. El dueño lo pone en Almacén → Editar.', 'bad'); return; }
-    ticket[id] = (ticket[id] || 0) + 1;
+  function addQty(id, n) {
+    if (!byId[id] || !(n >= 1)) return;
+    ticket[id] = Math.min((ticket[id] || 0) + n, 100000);
     if (order.indexOf(id) === -1) order.push(id);
     afterTicketChange(id);
-    say(byId[id].name + ': ' + ticket[id] + ' en el ticket');
+    say(byId[id].name + ': ' + ticket[id] + ' en la venta');
+  }
+  // "12 (2 juegos de 6)" cuando el producto se vende por juegos y la cantidad es exacta.
+  function packHint(p, q) {
+    var k = p.pack > 1 ? p.pack : 1;
+    if (k < 2 || q < k || q % k) return '';
+    var j = q / k;
+    return plural(j, 'juego', 'juegos') + ' de ' + k;
+  }
+
+  /* ------------------------------------------------------------------
+     Ventana de cantidad: al tocar un producto se elige cuántas unidades
+     (o cuántos juegos, si el producto se vende por juegos).
+     mode 'add' suma a la venta; mode 'set' cambia la cantidad que ya lleva.
+     ------------------------------------------------------------------ */
+  function openQty(id, mode) {
+    var p = byId[id]; if (!p) return;
+    if (!(p.price > 0)) { UI.toast('Este producto todavía no tiene precio. El dueño lo pone en Almacén → Editar.', 'bad'); return; }
+    mode = mode === 'set' && ticket[id] ? 'set' : 'add';
+    var pack = p.pack > 1 ? p.pack : 1;
+    var have = ticket[id] || 0;
+    var st = { unit: pack > 1 ? 'pack' : 'u', n: 1 };
+    if (mode === 'set') { if (pack > 1 && have % pack === 0) st.n = have / pack; else { st.unit = 'u'; st.n = have; } }
+
+    var box = el('div', 'qbox');
+    var head = el('div', 'qhead');
+    head.appendChild(thumb(p, 'line-ph q-ph'));
+    var hi = el('div', 'qhead-info');
+    hi.appendChild(el('div', 'line-name', p.name));
+    hi.appendChild(el('div', 'line-sub num', fmt(p.price) + ' la unidad' + (pack > 1 ? ' · juego de ' + pack + ': ' + fmt(round2(p.price * pack)) : '')));
+    if (!noCount(p)) hi.appendChild(el('div', 'line-sub num', 'En tienda ' + p.store + (pack > 1 && p.store >= pack ? ' (' + Math.floor(p.store / pack) + ' juegos)' : '')));
+    head.appendChild(hi);
+    box.appendChild(head);
+
+    var seg = null, segBtns = {};
+    if (pack > 1) {
+      seg = el('div', 'qseg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Vender por');
+      [['pack', 'Juegos de ' + pack], ['u', 'Unidades sueltas']].forEach(function (o) {
+        var b = el('button', 'qseg-btn', o[1]); b.type = 'button';
+        b.addEventListener('click', function () { st.unit = o[0]; draw(); inp.focus(); inp.select(); });
+        segBtns[o[0]] = b; seg.appendChild(b);
+      });
+      box.appendChild(seg);
+    }
+
+    var stepper = el('div', 'qstep');
+    var minus = el('button', 'icon-btn qstep-btn', '−'); minus.type = 'button'; minus.setAttribute('aria-label', 'Uno menos');
+    var inp = el('input', 'qstep-in num'); inp.type = 'text'; inp.inputMode = 'numeric'; inp.autocomplete = 'off';
+    inp.setAttribute('aria-label', 'Cantidad');
+    var plus = el('button', 'icon-btn qstep-btn', '+'); plus.type = 'button'; plus.setAttribute('aria-label', 'Uno más');
+    var unitLbl = el('span', 'qstep-unit');
+    stepper.appendChild(minus); stepper.appendChild(inp); stepper.appendChild(plus); stepper.appendChild(unitLbl);
+    box.appendChild(stepper);
+
+    var result = el('p', 'qresult num'); box.appendChild(result);
+    var note = el('p', 'hint qnote'); box.appendChild(note);
+    var warnP = el('p', 'callout'); warnP.hidden = true; box.appendChild(warnP);
+
+    var acts = el('div', 'qacts');
+    var cancel = el('button', 'btn', 'Cancelar'); cancel.type = 'button';
+    var ok = el('button', 'btn btn-primary', mode === 'set' ? 'Guardar' : 'Agregar a la venta'); ok.type = 'button';
+    acts.appendChild(cancel); acts.appendChild(ok);
+    box.appendChild(acts);
+
+    function readN() { var v = String(inp.value).replace(/\D/g, ''); return v === '' ? 0 : Math.min(Number(v), 100000); }
+    function units() { return st.n * (st.unit === 'pack' ? pack : 1); }
+    function draw() {
+      if (seg) Object.keys(segBtns).forEach(function (k) { segBtns[k].setAttribute('aria-pressed', String(st.unit === k)); });
+      if (document.activeElement !== inp || readN() !== st.n) inp.value = st.n ? String(st.n) : '';
+      unitLbl.textContent = st.unit === 'pack' ? (st.n === 1 ? 'juego' : 'juegos') : (st.n === 1 ? 'unidad' : 'unidades');
+      minus.disabled = st.n <= 1;
+      var u = units();
+      result.textContent = u ? (st.unit === 'pack' ? '= ' + plural(u, 'unidad', 'unidades') + ' · ' : '') + fmt(round2(u * p.price)) : 'Escribe cuántos lleva';
+      note.hidden = !(mode === 'add' && have);
+      note.textContent = 'Ya lleva ' + have + ' en esta venta. Se suman y quedarían ' + (have + u) + '.';
+      var total = mode === 'set' ? u : have + u;
+      warnP.hidden = noCount(p) || total <= p.store;
+      warnP.textContent = p.store === 0 ? 'Según el sistema no hay en tienda. Se puede vender igual, pero avisa al dueño.' : 'Según el sistema solo hay ' + p.store + ' en tienda. Se puede vender igual, pero avisa al dueño.';
+      ok.disabled = !u;
+    }
+    inp.addEventListener('input', function () { st.n = readN(); draw(); });
+    inp.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); done(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); st.n = Math.min(st.n + 1, 100000); draw(); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); st.n = Math.max(1, st.n - 1); draw(); }
+    });
+    minus.addEventListener('click', function () { st.n = Math.max(1, st.n - 1); draw(); });
+    plus.addEventListener('click', function () { st.n = Math.min(st.n + 1, 100000); draw(); });
+    cancel.addEventListener('click', function () { UI.modal.close(); });
+    function done() {
+      var u = units(); if (!u) { inp.focus(); return; }
+      UI.modal.close();
+      if (mode === 'set') setQty(id, u); else addQty(id, u);
+    }
+    ok.addEventListener('click', done);
+
+    draw();
+    UI.modal.open(mode === 'set' ? 'Cambiar cantidad' : '¿Cuántos lleva?', box);
+    inp.focus(); inp.select();
+  }
+
+  /* ------------------------------------------------------------------
+     Panel de la venta actual (a la derecha en la laptop)
+     ------------------------------------------------------------------ */
+  function buildSalePanel() {
+    var a = el('aside', 'salepanel'); a.setAttribute('aria-label', 'Venta actual');
+    var h = el('div', 'sp-head');
+    h.appendChild(el('h2', 'sp-title', 'Venta actual'));
+    ui.spCount = el('span', 'sp-count muted'); h.appendChild(ui.spCount);
+    a.appendChild(h);
+    ui.spEmpty = el('p', 'sp-empty muted', 'Toca un producto de la izquierda para agregarlo a la venta.');
+    a.appendChild(ui.spEmpty);
+    ui.spLines = el('ul', 'sp-lines'); a.appendChild(ui.spLines);
+    ui.spFoot = el('div', 'sp-foot');
+    var tr = el('div', 'sp-row sp-total'); tr.appendChild(el('span', 'total-label', 'Total')); ui.spTotal = el('span', 'num'); tr.appendChild(ui.spTotal);
+    ui.spFoot.appendChild(tr);
+    ui.spCreditRow = el('div', 'sp-row'); ui.spCreditRow.appendChild(el('span', null, 'Crédito por el cambio')); ui.spCredit = el('span', 'num'); ui.spCreditRow.appendChild(ui.spCredit);
+    ui.spFoot.appendChild(ui.spCreditRow);
+    ui.spDueRow = el('div', 'sp-row sp-total'); ui.spDueRow.appendChild(el('span', 'total-label', 'A cobrar')); ui.spDue = el('span', 'num'); ui.spDueRow.appendChild(ui.spDue);
+    ui.spFoot.appendChild(ui.spDueRow);
+    var go = el('button', 'btn btn-primary btn-block btn-cobrar', 'Terminar venta'); go.type = 'button';
+    go.addEventListener('click', openSheet);
+    ui.spFoot.appendChild(go);
+    ui.spClear = el('button', 'link-btn sp-clear', 'Vaciar la venta'); ui.spClear.type = 'button';
+    UI.armConfirm(ui.spClear, 'Toca otra vez para vaciarla', function () {
+      var ids = order.slice(); ticket = {}; order = []; saveDraft();
+      ids.forEach(updateRow); renderCartbar(); if (sheet) sheet.refresh();
+    });
+    ui.spFoot.appendChild(ui.spClear);
+    a.appendChild(ui.spFoot);
+    return a;
+  }
+  function renderSale() {
+    if (!ui.spLines) return;
+    var act = document.activeElement, keep = null;
+    if (act && ui.spLines.contains(act)) keep = { id: act.getAttribute('data-id'), a: act.getAttribute('data-act') };
+    UI.clear(ui.spLines);
+    var n = ticketCount();
+    ui.spEmpty.hidden = n > 0; ui.spFoot.hidden = n === 0;
+    ui.spCount.textContent = n ? plural(n, 'artículo', 'artículos') : '';
+    order.forEach(function (id) {
+      var p = byId[id]; if (!p) return;
+      var q = ticket[id];
+      var li = el('li', 'sp-line');
+      li.appendChild(thumb(p, 'line-ph'));
+      var info = el('div', 'line-info');
+      info.appendChild(el('div', 'line-name', p.name));
+      var ph = packHint(p, q);
+      info.appendChild(el('div', 'line-sub num', q + ' × ' + fmt(p.price) + (ph ? ' · ' + ph : '')));
+      if (q > p.store && !noCount(p)) info.appendChild(el('div', 'line-warn', p.store === 0 ? 'Sin existencia en tienda' : 'Solo hay ' + p.store + ' en tienda'));
+      li.appendChild(info);
+      li.appendChild(el('div', 'sp-amt num', fmt(round2(q * p.price))));
+      var step = el('div', 'step');
+      function b(txt, act, label, fn) {
+        var x = el('button', 'icon-btn' + (act === 'qty' ? ' step-qty' : ''), txt); x.type = 'button';
+        x.setAttribute('aria-label', label); x.setAttribute('data-id', id); x.setAttribute('data-act', act);
+        x.addEventListener('click', fn); step.appendChild(x);
+      }
+      b('−', 'minus', 'Quitar uno de ' + p.name, function () { setQty(id, q - 1); });
+      b(String(q), 'qty', 'Cambiar la cantidad de ' + p.name + ' (lleva ' + q + ')', function () { openQty(id, 'set'); });
+      b('+', 'plus', 'Agregar uno de ' + p.name, function () { setQty(id, q + 1); });
+      b('✕', 'rm', 'Quitar ' + p.name + ' de la venta', function () { setQty(id, 0); });
+      li.appendChild(step);
+      ui.spLines.appendChild(li);
+    });
+    ui.spTotal.textContent = fmt(ticketTotal());
+    ui.spCreditRow.hidden = !(credit > 0); ui.spDueRow.hidden = !(credit > 0);
+    ui.spCredit.textContent = '−' + fmt(Math.min(credit, ticketTotal()));
+    ui.spDue.textContent = fmt(dueNow());
+    if (keep) {
+      var f = ui.spLines.querySelector('[data-id="' + keep.id + '"][data-act="' + keep.a + '"]') || ui.spLines.querySelector('[data-act="' + keep.a + '"]');
+      if (f) f.focus(); else if (ui.search) ui.search.focus();
+    }
   }
   function setQty(id, q) {
     if (q < 1) { delete ticket[id]; order = order.filter(function (x) { return x !== id; }); }
@@ -382,6 +585,7 @@
   }
   function renderCartbar() {
     renderCredit();
+    renderSale();
     var n = ticketCount();
     var show = n > 0 && view.tab === 'vender';
     ui.cartbar.hidden = !show;
