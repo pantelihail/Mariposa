@@ -298,6 +298,68 @@
     return th;
   }
   function noCount(p) { return p.counted === false; }
+  // Foto que se abre en grande al tocarla (si el producto tiene foto).
+  function photoBtn(p, cls) {
+    var th = thumb(p, cls);
+    if (!safeImg(p.photo)) return th;
+    var b = el('button', cls + ' ph-btn'); b.type = 'button';
+    b.title = 'Ver la foto en grande'; b.setAttribute('aria-label', 'Ver la foto de ' + p.name);
+    while (th.firstChild) b.appendChild(th.firstChild);
+    b.addEventListener('click', function (e) { e.stopPropagation(); photoViewer(p); });
+    return b;
+  }
+
+  // Ver la foto en grande, con las demás fotos del producto y un botón para agregarlo a la venta.
+  function photoViewer(p) {
+    var pics = [p.photo].concat(p.photos || []).filter(safeImg);
+    if (!pics.length) return;
+    var i = 0, returnTo = document.activeElement, prevOverflow = document.body.style.overflow;
+    var inModal = UI.modal.isOpen();   // abierta desde «¿Cuántos lleva?»: al cerrar la foto se vuelve a esa ventana
+    var box = el('div', 'pview'); box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Foto de ' + p.name);
+    var img = el('img', 'pview-img'); img.alt = p.name;
+    var info = el('div', 'pview-info');
+    var cap = el('p', 'pview-cap');
+    var sub = el('p', 'pview-sub num');
+    info.appendChild(cap); info.appendChild(sub);
+    var close = el('button', 'pview-x', '×'); close.type = 'button'; close.setAttribute('aria-label', 'Cerrar');
+    function show() {
+      img.src = pics[i];
+      cap.textContent = p.name;
+      sub.textContent = [p.code, p.price > 0 ? fmt(p.price) : 'Sin precio', noCount(p) ? '' : 'En tienda ' + p.store,
+        pics.length > 1 ? 'Foto ' + (i + 1) + ' de ' + pics.length : ''].filter(Boolean).join('  ·  ');
+    }
+    function go(d) { i = (i + d + pics.length) % pics.length; show(); }
+    function end() {
+      document.removeEventListener('keydown', onKey, true); box.remove(); document.body.style.overflow = prevOverflow;
+      var q = inModal ? document.querySelector('.modal:not([hidden]) .qstep-in') : null;
+      if (q) { q.focus(); q.select(); }
+      else if (returnTo && document.contains(returnTo) && returnTo.focus) returnTo.focus();
+    }
+    function onKey(e) {
+      e.stopPropagation();   // que Escape cierre solo la foto, no la ventana de cantidad que está debajo
+      if (e.key === 'Escape') end(); else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1);
+      else if (e.key === 'Tab') { var f = box.querySelectorAll('button'); if (f.length) { e.preventDefault(); var k = Array.prototype.indexOf.call(f, document.activeElement); f[(k + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus(); } }
+    }
+    box.appendChild(img); box.appendChild(info); box.appendChild(close);
+    if (p.price > 0 && !inModal) {
+      var add = el('button', 'btn btn-primary pview-add', 'Agregar a la venta'); add.type = 'button';
+      add.addEventListener('click', function (e) { e.stopPropagation(); end(); openQty(p.id); });
+      info.appendChild(add);
+    }
+    if (pics.length > 1) {
+      var pv = el('button', 'pview-nav pview-prev', '‹'); pv.type = 'button'; pv.setAttribute('aria-label', 'Foto anterior');
+      var nx = el('button', 'pview-nav pview-next', '›'); nx.type = 'button'; nx.setAttribute('aria-label', 'Foto siguiente');
+      pv.addEventListener('click', function (e) { e.stopPropagation(); go(-1); });
+      nx.addEventListener('click', function (e) { e.stopPropagation(); go(1); });
+      box.appendChild(pv); box.appendChild(nx);
+    }
+    box.addEventListener('click', function (e) { if (e.target === box || e.target === close) end(); });
+    document.addEventListener('keydown', onKey, true);
+    show();
+    document.body.appendChild(box);
+    document.body.style.overflow = 'hidden';
+    close.focus();
+  }
 
   function buildRow(p) {
     var qty = ticket[p.id] || 0;
@@ -305,9 +367,10 @@
     li.setAttribute('data-id', p.id);
     var btn = el('button', 'prod'); btn.type = 'button';
     btn.setAttribute('aria-label', 'Agregar ' + p.name + ' a la venta' + (qty ? '. Ya lleva ' + qty : ''));
-    var ph = thumb(p, 'prod-ph');
+    var ph = photoBtn(p, 'prod-ph');
     if (qty) ph.appendChild(el('span', 'prod-qty num', String(qty)));
-    btn.appendChild(ph);
+    // Con foto: es su propio botón (abre la foto). Sin foto: es parte del botón del producto.
+    if (ph.tagName === 'BUTTON') li.appendChild(ph); else btn.appendChild(ph);
     var body = el('span', 'prod-body');
     var top = el('span', 'prod-top');
     top.appendChild(el('span', 'prod-name', p.name));
@@ -412,7 +475,7 @@
 
     var box = el('div', 'qbox');
     var head = el('div', 'qhead');
-    head.appendChild(thumb(p, 'line-ph q-ph'));
+    head.appendChild(photoBtn(p, 'line-ph q-ph'));
     var hi = el('div', 'qhead-info');
     hi.appendChild(el('div', 'line-name', p.name));
     hi.appendChild(el('div', 'line-sub num', fmt(p.price) + ' la unidad' + (pack > 1 ? ' · juego de ' + pack + ': ' + fmt(round2(p.price * pack)) : '')));
@@ -530,7 +593,7 @@
       var p = byId[id]; if (!p) return;
       var q = ticket[id];
       var li = el('li', 'sp-line');
-      li.appendChild(thumb(p, 'line-ph'));
+      li.appendChild(photoBtn(p, 'line-ph'));
       var info = el('div', 'line-info');
       info.appendChild(el('div', 'line-name', p.name));
       var ph = packHint(p, q);
