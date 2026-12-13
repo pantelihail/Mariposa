@@ -915,3 +915,48 @@ video.look-img { object-fit: cover; background: var(--photo-bg); }
 .fb-field textarea { resize: vertical; min-height: 110px; }
 .fb-field textarea:focus, .fb-field input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
 .fb-err { margin: 0 0 6px; color: #B42318; font-size: 0.86rem; }
+
+/* ===== Portada más limpia (14-dic-2026): barra blanca, foto a todo lo ancho y sin esquinas, pleca debajo ===== */
+/* Grises neutros (sin tinte azul) y negro neutro. */
+:root[data-palette="hielo"] {
+  --ink: #161616; --muted: #666666; --line: #E2E2E2; --accent: #161616; --accent-ink: #FFFFFF; --cta: #161616;
+  --t-cocina: #F3F3F3; --t-hogar: #F3F3F3; --t-ferreteria: #F3F3F3; --t-otros: #F3F3F3; --t-arena: #F3F3F3; --t-rosa: #F3F3F3;
+}
+:root { --photo-bg: #F1F1F1; }
+:root[data-palette="hielo"] .brand svg g:last-child { stroke: #161616; fill: #FFFFFF; }
+.rail-btn:hover, .rail-btn[aria-expanded="true"] { background: #F1F1F1; }
+.is-cat .cat-btn:not([aria-pressed="true"]) { background: #F2F2F2; }
+.spot-out { background: #EBEBEB; border-color: #EBEBEB; color: #9A9A9A; }
+.spot-ask { border-color: #D0D0D0; color: #444; }
+
+/* Barra de la izquierda: siempre blanca, solo una línea la separa. */
+.is-home .rail { background: #fff; color: var(--ink); border-color: var(--line); }
+.is-home .rail-btn:hover, .is-home .rail-btn[aria-expanded="true"] { background: #F1F1F1; color: var(--ink); }
+.is-home .rail-logo .bf-spoon { fill: var(--ink); stroke: #fff; }
+
+/* La foto: sin bordes redondeados; en el teléfono, de borde a borde. */
+.look-stage, .look-img, .look-shade, video.look-img { border-radius: 0 !important; }
+@media (max-width: 899px) {
+  .looks .wrap { padding-left: 0; padding-right: 0; padding-top: 0; }
+  .looks-all { margin-left: auto; margin-right: auto; }
+  .looks-list { gap: 0; }
+}
+
+/* «Armar esta mesa»: una pleca debajo de la foto. */
+.look-cta, .look-cta:hover { position: static; display: flex; width: 100%; min-width: 0; min-height: 50px; margin: 0; padding: 0 16px;
+  justify-content: space-between; align-items: center; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
+  background: #fff; color: var(--ink); box-shadow: none; }
+.look-cta:active { background: #F5F5F5; }
+@media (min-width: 900px) { .look-cta, .look-cta:hover { position: static; display: flex; left: auto; bottom: auto; padding: 0 4px; } }
+
+/* «Ver todo el catálogo»: un botón del tamaño de su texto, que se vea que se aprieta. */
+.looks-all { display: flex; align-items: center; gap: 10px; width: auto !important; min-height: 48px; margin-top: 26px; padding: 0 22px;
+  border: 1px solid var(--ink); border-radius: 2px; background: #fff; color: var(--ink);
+  box-shadow: 0 2px 0 var(--ink); transition: transform 80ms ease, box-shadow 80ms ease; }
+.looks-all::after { content: '→'; font-family: var(--font-body); }
+.looks-all:hover { background: #F5F5F5; }
+.looks-all:active { transform: translateY(2px); box-shadow: 0 0 0 var(--ink); }
+:root[data-palette="hielo"] .head { --hero-bg: #161616; --hero-muted: #D6D6D6; }
+
+/* Cabecera con esquinas rectas (14-dic-2026) */
+.head, .is-home .head { border-radius: 0 !important; }
