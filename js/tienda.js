@@ -1261,8 +1261,18 @@
       fig.setAttribute('aria-roledescription', 'diapositiva');
       fig.setAttribute('aria-label', (li + 1) + ' de ' + LOOKS.length + ': ' + L.title);
       var stage = el('div', 'look-stage');
-      stage.style.setProperty('--ar', L.w + ' / ' + L.h);
-      stage.style.setProperty('--arm', (L.wM || L.w) + ' / ' + (L.hM || L.h));
+      // Proporción de la foto: si no se sabe, se mide al cargar (mientras, 4/5 en el teléfono).
+      function setAr(w, h, m) { if (w > 0 && h > 0) stage.style.setProperty(m ? '--arm' : '--ar', w + ' / ' + h); }
+      setAr(L.w, L.h, false); setAr(L.wM || L.w, L.hM || L.h, true);
+      function measure(media) {
+        var done = function () {
+          var w = media.naturalWidth || media.videoWidth, h = media.naturalHeight || media.videoHeight;
+          if (!(L.w > 0)) setAr(w, h, false);
+          if (!((L.wM || L.w) > 0)) setAr(w, h, true);
+        };
+        media.addEventListener(media.tagName === 'VIDEO' ? 'loadedmetadata' : 'load', done);
+        if (media.complete && media.naturalWidth) done();
+      }
       var useM = PHONE.matches && L.imgM, isVid = useM ? L.videoM : L.video;
       if (isVid) {
         var vid = el('video', 'look-img');
@@ -1270,13 +1280,13 @@
         vid.setAttribute('muted', ''); vid.setAttribute('playsinline', ''); vid.setAttribute('aria-label', L.title);
         vid.preload = li ? 'none' : 'metadata';
         vid.src = useM ? L.imgM : L.img;
-        stage.appendChild(vid);
+        stage.appendChild(vid); measure(vid);
       } else {
         var pic = document.createElement('picture');
         if (L.imgM && !L.videoM) { var src = document.createElement('source'); src.media = '(max-width: 899px)'; src.srcset = L.imgM; pic.appendChild(src); }
         var img = el('img', 'look-img'); img.alt = L.title; img.draggable = false; img.loading = li ? 'lazy' : 'eager';
         img.src = L.video ? L.imgM : L.img;
-        pic.appendChild(img); stage.appendChild(pic);
+        pic.appendChild(img); stage.appendChild(pic); measure(img);
       }
       stage.appendChild(el('span', 'look-shade'));
       var ph = phraseEl(L.phrase);
