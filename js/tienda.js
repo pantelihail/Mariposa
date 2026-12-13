@@ -508,6 +508,7 @@
     var sh = menuSection('La tienda');
     if (cartEnabled()) sh.appendChild(menuItem('Cómo comprar', 'Elige, envía por WhatsApp y te confirmamos', function () { menuGo('how'); }));
     if (api && api.signup) sh.appendChild(menuItem('Entérate de lo nuevo', 'Te avisamos cuando entre mercancía', function () { menuGo('join', 'jEmail'); }));
+    if (api && api.sendFeedback) sh.appendChild(menuItem('Quejas y sugerencias', 'Díganos qué mejorar. Lo lee el dueño', function () { closeMenu(); openFeedback(); }));
     if (S().about) sh.appendChild(el('p', 'mtext', S().about));
     if (sh.childNodes.length > 1) body.appendChild(sh);
 
@@ -541,6 +542,49 @@
       si.appendChild(menuItem('Instalar la tienda como app', 'Queda un icono en tu pantalla, como cualquier app', installApp));
       body.appendChild(si);
     }
+  }
+
+  /* ------------------------------ quejas y sugerencias ------------------------------ */
+  function openFeedback() {
+    var card = openPanel('Quejas y sugerencias', 'fb-sheet');
+    card.appendChild(el('h2', 'ar-title', 'Quejas y sugerencias'));
+    card.appendChild(el('p', 'fb-lede', 'Su opinión nos ayuda a mejorar. Lo lee directamente el dueño.'));
+    var form = el('form', 'fb-form'); form.noValidate = true;
+    var kind = 'sugerencia';
+    var seg = el('div', 'fb-seg'); seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-label', 'Tipo de mensaje');
+    var segBtns = [['sugerencia', 'Sugerencia'], ['queja', 'Queja']].map(function (k) {
+      var b = el('button', 'fb-opt', k[1]); b.type = 'button'; b.setAttribute('role', 'radio');
+      b.addEventListener('click', function () { kind = k[0]; segBtns.forEach(function (x) { x.setAttribute('aria-checked', x === b ? 'true' : 'false'); }); });
+      b.setAttribute('aria-checked', k[0] === kind ? 'true' : 'false');
+      seg.appendChild(b); return b;
+    });
+    form.appendChild(seg);
+    function fld(label, input) {
+      var w = el('label', 'fb-field'); w.appendChild(el('span', null, label)); w.appendChild(input); form.appendChild(w); return input;
+    }
+    var msg = el('textarea'); msg.rows = 5; msg.maxLength = 1000; msg.required = true; msg.placeholder = 'Cuéntenos…';
+    fld('Su mensaje', msg);
+    var nm = el('input'); nm.type = 'text'; nm.maxLength = 60; nm.autocomplete = 'name';
+    fld('Su nombre (opcional)', nm);
+    var ct = el('input'); ct.type = 'text'; ct.maxLength = 80; ct.inputMode = 'tel'; ct.autocomplete = 'tel';
+    fld('WhatsApp o teléfono, si quiere respuesta (opcional)', ct);
+    var err = el('p', 'fb-err'); err.hidden = true; err.setAttribute('role', 'alert'); form.appendChild(err);
+    var go = el('button', 'ar-add', 'Enviar'); go.type = 'submit'; form.appendChild(go);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      err.hidden = true;
+      if (msg.value.trim().length < 3) { err.textContent = 'Escriba su mensaje.'; err.hidden = false; msg.focus(); return; }
+      go.disabled = true; go.textContent = 'Enviando…';
+      api.sendFeedback(kind, msg.value.trim(), nm.value.trim(), ct.value.trim()).then(function () {
+        closePanel(); toast('¡Gracias! Su mensaje llegó.');
+      }, function (er) {
+        go.disabled = false; go.textContent = 'Enviar';
+        err.textContent = navigator.onLine === false ? 'No hay conexión. Pruebe otra vez cuando vuelva internet.' : (M.errorText ? M.errorText(M.toError(er)) : 'No se pudo enviar. Pruebe otra vez.');
+        err.hidden = false;
+      });
+    });
+    card.appendChild(form);
+    setTimeout(function () { try { msg.focus({ preventScroll: true }); } catch (x) {} }, 60);
   }
 
   /* ------------------------------ instalar como app ------------------------------ */
@@ -885,6 +929,22 @@
       wrapCls: 'ask-wrap fi-ask', btnCls: 'ask', panelCls: 'ask-panel', listCls: 'ask-list', linkCls: 'ask-link'
     });
     if (ask) card.appendChild(ask);
+    var share = el('button', 'fi-share'); share.type = 'button';
+    share.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>';
+    share.appendChild(document.createTextNode('Compartir'));
+    share.addEventListener('click', function () { shareProduct(p); });
+    card.appendChild(share);
+  }
+  // Compartir un producto: el enlace abre la tienda con su ficha abierta.
+  function productLink(p) { return location.origin + location.pathname + '#p-' + encodeURIComponent(p.code || p.id); }
+  function shareProduct(p) {
+    var url = productLink(p);
+    var text = p.name + ' · ' + money(p.price) + (isPack(p) ? ' (juego de ' + p.pack + ')' : '') + ' en ' + (S().name || 'Mariposa');
+    if (navigator.share) {
+      navigator.share({ title: p.name, text: text, url: url }).catch(function () {});
+      return;
+    }
+    window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + url), '_blank', 'noopener');
   }
 
   /* ------------------------------ fotos en grande ------------------------------ */
@@ -1021,7 +1081,7 @@
     setMode(home);
     $('looks').hidden = !home;
     $('catalog').hidden = home;
-    if (home) { playLooks(); return; }
+    if (home) { playLooks(); playActiveVideo(); return; }
     stopTimer();
     var qRaw = view.q.trim();
     var qs = words(qRaw).map(sound).filter(Boolean);
@@ -1092,10 +1152,11 @@
   // Cada número lleva al producto por su código: el precio y si hay se leen del almacén al momento.
   // x, y = posición en la foto ancha (computadora); mx, my = en la foto alta (teléfono).
   // Con cat (y sin números) el botón lleva a esa categoría.
-  var LOOKS = [
+  var LOOKS = [];
+  var STATIC_LOOKS = [
     { img: 'ambientes/mesa-servida.jpg', w: 1200, h: 800, imgM: 'ambientes/mesa-servida-v.jpg', wM: 800, hM: 1000,
       label: 'El paladar · mesa para dos', title: 'Una mesa para recibir', cta: 'Armar esta mesa',
-      phrase: ['La mesa de sus sueños', 'la hace con ', 'Mariposa'],
+      phrase: 'La mesa de sus sueños\nla hace con Mariposa',
       spots: [
         { x: 48, y: 78, mx: 58, my: 78, code: 'COC-012' },
         { x: 79, y: 24, mx: 20, my: 36, code: 'COC-055' },
@@ -1103,7 +1164,7 @@
         { x: 47, y: 54, mx: 61, my: 51, code: 'COC-001' }
       ] },
     { img: 'ambientes/hogar-rincon.jpg', w: 800, h: 1000, label: 'Para la casa', title: 'Un rincón para quedarse',
-      phrase: ['Pequeños detalles', 'hacen un ', 'hogar'], cat: 'hogar', spots: [] }
+      phrase: 'Pequeños detalles\nhacen un hogar', cta: 'Ver hogar', cat: 'hogar', spots: [] }
   ];
   function byCode(code) { return prods().filter(function (p) { return p.code === code; })[0]; }
   function closeSpots(except) {
@@ -1138,6 +1199,40 @@
     c.addEventListener('click', function (e) { e.stopPropagation(); });
     return c;
   }
+  // Lo que la dueña pone en el almacén (Vitrina). Si no se pudo leer, se usan las de arriba.
+  function looksFromData() {
+    if (!data || !data.showcase) return STATIC_LOOKS;
+    return data.showcase.map(function (v) {
+      return { img: v.media, imgM: v.mediaM, video: v.video, videoM: v.videoM, label: v.label, title: v.title || v.label || 'Mariposa',
+        cta: v.cta, phrase: v.phrase, cat: v.cat, spots: v.spots };
+    });
+  }
+  // Frase sobre la foto: cada renglón en su línea y la última palabra en negrita.
+  function phraseEl(text) {
+    var lines = String(text || '').split(/\n+/).map(function (t) { return t.trim(); }).filter(Boolean);
+    if (!lines.length) return null;
+    var ph = el('p', 'look-phrase');
+    lines.forEach(function (ln, i) {
+      if (i) ph.appendChild(el('br'));
+      if (i === lines.length - 1) {
+        var k = ln.lastIndexOf(' ');
+        ph.appendChild(document.createTextNode(k > 0 ? ln.slice(0, k + 1) : ''));
+        ph.appendChild(el('b', null, k > 0 ? ln.slice(k + 1) : ln));
+      } else ph.appendChild(document.createTextNode(ln));
+    });
+    return ph;
+  }
+  var PHONE = window.matchMedia ? window.matchMedia('(max-width: 899px)') : { matches: true };
+  // Solo se reproduce el video de la vitrina que está a la vista (para no gastar datos).
+  function playActiveVideo() {
+    var figs = $('looksList').children;
+    for (var k = 0; k < figs.length; k++) {
+      var v = figs[k].querySelector('video');
+      if (!v) continue;
+      if (k === lk.i && !$('looks').hidden && !document.hidden) { v.preload = 'auto'; var pr = v.play(); if (pr && pr.catch) pr.catch(function () {}); }
+      else v.pause();
+    }
+  }
   var LOOK_MS = 6000;
   var lk = { i: 0, timer: null, stopped: false };
   function lookPieces(L) {
@@ -1151,7 +1246,8 @@
     if (L.cat) { selectCat(L.cat); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   }
   function lookCtaText(L, pieces) {
-    if (pieces.length) return L.cta || 'Armar este ambiente';
+    if (pieces.length) return L.cta || 'Ver estas piezas';
+    if (L.cta) return L.cta;
     var c = L.cat ? catById(L.cat) : null;
     return 'Ver ' + (c && c.name ? c.name.toLowerCase() : 'productos');
   }
@@ -1167,17 +1263,24 @@
       var stage = el('div', 'look-stage');
       stage.style.setProperty('--ar', L.w + ' / ' + L.h);
       stage.style.setProperty('--arm', (L.wM || L.w) + ' / ' + (L.hM || L.h));
-      var pic = document.createElement('picture');
-      if (L.imgM) { var src = document.createElement('source'); src.media = '(max-width: 899px)'; src.srcset = L.imgM; pic.appendChild(src); }
-      var img = el('img', 'look-img'); img.alt = L.title; img.draggable = false; img.loading = li ? 'lazy' : 'eager'; img.src = L.img;
-      pic.appendChild(img); stage.appendChild(pic);
-      stage.appendChild(el('span', 'look-shade'));
-      if (L.phrase) {
-        var ph = el('p', 'look-phrase');
-        ph.appendChild(document.createTextNode(L.phrase[0])); ph.appendChild(el('br'));
-        ph.appendChild(document.createTextNode(L.phrase[1])); ph.appendChild(el('b', null, L.phrase[2]));
-        stage.appendChild(ph);
+      var useM = PHONE.matches && L.imgM, isVid = useM ? L.videoM : L.video;
+      if (isVid) {
+        var vid = el('video', 'look-img');
+        vid.muted = true; vid.defaultMuted = true; vid.loop = true; vid.playsInline = true;
+        vid.setAttribute('muted', ''); vid.setAttribute('playsinline', ''); vid.setAttribute('aria-label', L.title);
+        vid.preload = li ? 'none' : 'metadata';
+        vid.src = useM ? L.imgM : L.img;
+        stage.appendChild(vid);
+      } else {
+        var pic = document.createElement('picture');
+        if (L.imgM && !L.videoM) { var src = document.createElement('source'); src.media = '(max-width: 899px)'; src.srcset = L.imgM; pic.appendChild(src); }
+        var img = el('img', 'look-img'); img.alt = L.title; img.draggable = false; img.loading = li ? 'lazy' : 'eager';
+        img.src = L.video ? L.imgM : L.img;
+        pic.appendChild(img); stage.appendChild(pic);
       }
+      stage.appendChild(el('span', 'look-shade'));
+      var ph = phraseEl(L.phrase);
+      if (ph) stage.appendChild(ph);
       var num = 0;
       L.spots.forEach(function (s) {
         var p = byCode(s.code);
@@ -1248,12 +1351,13 @@
     });
     if (lk.i >= LOOKS.length) lk.i = 0;
     drawBars();
+    setTimeout(playActiveVideo, 0);
     box.onscroll = function () {
       var k = box.children;
       if (k.length < 2) return;
       var step = k[1].offsetLeft - k[0].offsetLeft;
       var i = Math.round(box.scrollLeft / Math.max(1, step));
-      if (i !== lk.i) { lk.i = i; drawBars(); }
+      if (i !== lk.i) { lk.i = i; drawBars(); playActiveVideo(); }
     };
     if (!box._stopper) {
       box._stopper = true;
@@ -1288,6 +1392,7 @@
     lk.i = (i + n) % n;
     box.scrollTo({ left: box.children[lk.i].offsetLeft, behavior: 'smooth' });
     drawBars();
+    playActiveVideo();
   }
   function stopTimer() { if (lk.timer) { clearInterval(lk.timer); lk.timer = null; } }
   function stopLooks() { if (lk.stopped) return; lk.stopped = true; stopTimer(); drawBars(); }
@@ -1376,6 +1481,11 @@
     var h = '';
     try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) { return; }
     if (h === 'catalogo') selectCat('all', true);
+    else if (h.indexOf('p-') === 0) {
+      var key = h.slice(2), p = prods().filter(function (x) { return x.code === key || x.id === key; })[0];
+      try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* nada */ }
+      if (p) openFicha(p); else toast('Ese producto ya no está en la tienda.');
+    }
     else if (h && cats().some(function (c) { return c.id === h; })) selectCat(h);
   }
   function renderAll() {
@@ -1383,6 +1493,7 @@
     renderChips();
     renderSubs();
     renderPhrase();
+    LOOKS = looksFromData();
     renderLooks();
     renderGrid();
   }
@@ -1431,6 +1542,7 @@
   }
 
   function tick() { if (!document.hidden) load(false); }
+  document.addEventListener('visibilitychange', function () { if ($('looksList').children.length) playActiveVideo(); });
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden && Date.now() - lastFetch > 20000) load(false);
   });

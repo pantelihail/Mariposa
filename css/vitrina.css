@@ -1,0 +1,49 @@
+/* Almacén › Vitrina */
+.vt-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 8px 0 18px; }
+.vt-title { margin: 0 0 4px; font-size: 1.3rem; }
+.vt-lede { margin: 0; color: var(--muted); max-width: 56ch; font-size: 0.9rem; }
+.vt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.vt-row { display: grid; grid-template-columns: 96px 1fr; gap: 12px; padding: 10px; align-items: center; }
+.vt-row.off { opacity: 0.6; }
+.vt-th { position: relative; width: 96px; aspect-ratio: 4 / 3; border-radius: 8px; overflow: hidden; background: var(--line); }
+.vt-th img, .vt-th video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.vt-play { position: absolute; left: 6px; bottom: 4px; color: #fff; font-size: 0.8rem; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+.vt-name { margin: 0 0 4px; font-weight: 600; }
+.vt-meta { margin: 0; color: var(--muted); font-size: 0.84rem; }
+.vt-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+@media (min-width: 760px) {
+  .vt-row { grid-template-columns: 120px 1fr auto; }
+  .vt-th { width: 120px; }
+  .vt-acts { grid-column: auto; justify-content: flex-end; }
+}
+.vt-prev, .vt-phonebox { margin: -4px 0 14px; }
+.vt-stage { position: relative; border-radius: 8px; overflow: hidden; cursor: crosshair; background: var(--line); user-select: none; -webkit-user-select: none; }
+.vt-stage img, .vt-stage video { display: block; width: 100%; height: auto; pointer-events: none; }
+.vt-stage-m { max-width: 260px; }
+.vt-dot { position: absolute; transform: translate(-50%, -50%); min-width: 28px; height: 28px; padding: 0 4px; border-radius: 999px;
+  display: grid; place-items: center; background: rgba(255,255,255,.92); color: #111; font: 600 0.72rem/1 var(--font-body);
+  box-shadow: 0 1px 4px rgba(0,0,0,.35); pointer-events: none; }
+.vt-dot.on { background: var(--accent); color: var(--accent-ink); outline: 3px solid rgba(255,255,255,.9); }
+.vt-results { display: grid; gap: 4px; margin-top: 6px; }
+.vt-hit { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--bg); color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
+.vt-hit:hover { border-color: var(--accent); }
+.vt-hit img { width: 36px; height: 36px; object-fit: cover; border-radius: 4px; }
+.vt-chosen { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.vt-ch { display: flex; gap: 6px; }
+.vt-pick { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 10px; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--bg); color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
+.vt-ch.on .vt-pick { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.vt-n { min-width: 26px; height: 26px; border-radius: 999px; display: grid; place-items: center; background: var(--accent-soft); font-weight: 600; font-size: 0.75rem; }
+.vt-ch.on .vt-n { background: var(--accent); color: var(--accent-ink); }
+.vt-pn { flex: 1; }
+.vt-where { color: var(--muted); font-size: 0.78rem; }
+.vt-x { width: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--muted); cursor: pointer; }
+.vt-x:hover { color: var(--bad); border-color: var(--bad); }
+.vt-form .err { color: var(--bad); }
+/* Ajustes › Quejas y sugerencias */
+.fb-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.fb-item { padding: 12px; }
+.fb-item.done { opacity: 0.6; }
+.fb-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fb-msg { margin: 8px 0 4px; white-space: pre-wrap; overflow-wrap: anywhere; }

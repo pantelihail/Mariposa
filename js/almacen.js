@@ -113,7 +113,7 @@
   /* ------------------------------------------------------------------
      Estructura de la pantalla
      ------------------------------------------------------------------ */
-  var TABS = [['inv', 'Inventario'], ['mov', 'Movimientos'], ['ventas', 'Ventas'], ['set', 'Ajustes']];
+  var TABS = [['inv', 'Inventario'], ['mov', 'Movimientos'], ['ventas', 'Ventas'], ['vit', 'Vitrina'], ['set', 'Ajustes']];
 
   function buildShell() {
     UI.clear(root);
@@ -146,6 +146,7 @@
     });
     root.appendChild(main);
     buildInventoryPanel(); buildMovPanel(); buildSalesPanel(); buildSettingsPanel();
+    Vitrina.mount(ui.panels.vit, { api: api, fail: fail, products: function () { return products; }, categories: function () { return categories; } });
   }
 
   function showTab(key) {
@@ -159,6 +160,7 @@
     if (key === 'mov') loadMovements();
     else if (key === 'ventas') loadSales();
     else if (key === 'set') openSettings();
+    else if (key === 'vit') Vitrina.load(false);
   }
 
   function renderBanner() {
@@ -1568,6 +1570,7 @@
      AJUSTES
      ------------------------------------------------------------------ */
   var SECTIONS = [
+    ['fb', 'Quejas y sugerencias', 'Lo que escriben los clientes desde la tienda'],
     ['push', 'Avisos en el teléfono', 'Que te llegue un aviso cuando el dependiente haga el cierre'],
     ['cats', 'Categorías', 'Cómo se agrupan los productos en la tienda'],
     ['store', 'Datos de la tienda', 'Nombre, WhatsApp, grupo, dirección, moneda y tasa'],
@@ -1594,7 +1597,55 @@
   function openSettings() {
     setState.draftCats = null;
     renderCats(); renderStoreForm(); renderCopies();
-    loadTeam(); loadMfa(); loadCustomers(); renderPush();
+    loadTeam(); loadMfa(); loadCustomers(); renderPush(); loadFeedback();
+  }
+
+  /* ---------- Quejas y sugerencias ---------- */
+  var fbState = { list: null, error: '' };
+  function loadFeedback() {
+    fbState.list = null; fbState.error = ''; renderFeedback();
+    api.feedbackList().then(function (l) { fbState.list = l; }, function (e) { fbState.error = M.errorText(M.toError(e)); }).then(renderFeedback);
+  }
+  function renderFeedback() {
+    var box = ui.sb.fb; UI.clear(box);
+    if (fbState.error) { box.appendChild(el('p', 'err', fbState.error)); return; }
+    if (!fbState.list) { box.appendChild(spinnerBox()); return; }
+    var list = fbState.list;
+    if (!list.length) { box.appendChild(emptyNote('Todavía no ha llegado ninguna. Los clientes las mandan desde el menú ☰ de la tienda.')); return; }
+    var pend = list.filter(function (f) { return !f.done; }).length;
+    box.appendChild(el('p', 'hint', plural(list.length, 'mensaje', 'mensajes') + ' · ' + plural(pend, 'sin atender', 'sin atender')));
+    var ul = el('ul', 'fb-list');
+    list.forEach(function (f) {
+      var li = el('li', 'fb-item card' + (f.done ? ' done' : ''));
+      var top = el('div', 'fb-top');
+      top.appendChild(el('span', f.kind === 'queja' ? 'badge badge-bad' : 'badge badge-accent', f.kind === 'queja' ? 'Queja' : 'Sugerencia'));
+      top.appendChild(el('span', 'hint', M.fmtDateTime(f.at)));
+      if (f.done) top.appendChild(el('span', 'badge badge-ok', 'Atendida'));
+      li.appendChild(top);
+      li.appendChild(el('p', 'fb-msg', f.message));
+      var who = [f.name, f.contact].filter(Boolean).join(' · ');
+      if (who) li.appendChild(el('p', 'hint', who));
+      var act = el('div', 'actions actions-start');
+      var digits = f.contact.replace(/\D/g, '');
+      if (digits.length >= 8) {
+        var wa = el('a', 'btn btn-sm', 'Responder por WhatsApp');
+        wa.href = waMe(digits.length === 8 ? '53' + digits : digits); wa.target = '_blank'; wa.rel = 'noopener noreferrer';
+        act.appendChild(wa);
+      }
+      var dn = el('button', 'btn btn-sm btn-quiet', f.done ? 'Marcar sin atender' : 'Marcar atendida'); dn.type = 'button';
+      dn.addEventListener('click', function () {
+        UI.busy(dn, api.feedbackDone(f.id, !f.done).then(function () { f.done = !f.done; renderFeedback(); }, fail));
+      });
+      act.appendChild(dn);
+      var del = el('button', 'btn btn-sm btn-danger', 'Borrar'); del.type = 'button';
+      UI.armConfirm(del, 'Toca otra vez para borrar', function () {
+        UI.busy(del, api.feedbackDelete(f.id).then(function () { fbState.list = fbState.list.filter(function (x) { return x.id !== f.id; }); renderFeedback(); }, fail));
+      });
+      act.appendChild(del);
+      li.appendChild(act);
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
   }
 
   /* ---------- Avisos en el teléfono (Web Push) ---------- */

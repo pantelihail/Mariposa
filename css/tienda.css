@@ -682,8 +682,6 @@ body { padding-left: var(--rail-w); }
 .rail-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .rail-btn:hover, .rail-btn[aria-expanded="true"] { background: #EAF3FA; color: var(--ink); }
 .is-home .rail-btn:hover, .is-home .rail-btn[aria-expanded="true"] { background: #22323F; color: #fff; }
-.rail-wa { color: #1FA855; }
-.is-home .rail-wa { color: #4ADE80; }
 .rail-logo { display: none; color: #A8CDEA; }
 .rail-logo svg { width: 38px; height: 32px; }
 .rail-logo .bf-spoon { fill: var(--ink); stroke: #fff; }
@@ -900,3 +898,20 @@ body { padding-left: var(--rail-w); }
   .look-cta { display: flex; left: 28px; right: auto; bottom: 28px; min-width: 300px; min-height: 52px; }
   .looks-bars { right: 14px; }
 }
+video.look-img { object-fit: cover; background: var(--photo-bg); }
+.fi-share { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; margin-top: 6px; padding: 0;
+  border: 1px solid var(--line); border-radius: 2px; background: none; color: var(--ink); cursor: pointer;
+  font: 400 0.7rem/1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; }
+.fi-share svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+/* Quejas y sugerencias */
+.fb-lede { margin: 6px 0 16px; color: var(--muted); font-size: 0.92rem; line-height: 1.45; }
+.fb-seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 2px; margin-bottom: 14px; }
+.fb-opt { min-height: 44px; border: 0; background: none; color: var(--muted); cursor: pointer;
+  font: 400 0.7rem/1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; }
+.fb-opt[aria-checked="true"] { background: var(--ink); color: #fff; }
+.fb-field { display: grid; gap: 6px; margin-bottom: 12px; font-size: 0.84rem; color: var(--ink); }
+.fb-field textarea, .fb-field input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--line); border-radius: 2px;
+  background: #fff; color: var(--ink); font: 400 1rem/1.4 var(--font-body); }
+.fb-field textarea { resize: vertical; min-height: 110px; }
+.fb-field textarea:focus, .fb-field input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
+.fb-err { margin: 0 0 6px; color: #B42318; font-size: 0.86rem; }

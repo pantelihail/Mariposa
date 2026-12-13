@@ -360,6 +360,29 @@
       photos: (Array.isArray(r.photos) ? r.photos : []).map(photoUrl)   // fotos extra, además de la principal
     };
   }
+  // Vitrina (carrusel de la portada). "web:" = archivo de la propia web; si no, del almacenamiento "vitrina".
+  function vitrinaBase() { return String(CFG.supabaseUrl || '').replace(/\/+$/, '') + '/storage/v1/object/public/vitrina/'; }
+  function mediaUrl(p) {
+    if (!p) return '';
+    if (/^web:[a-z0-9_\/.-]+$/i.test(p) && p.indexOf("..") === -1) return new URL(p.slice(4), global.location.href).href;
+    if (/^[a-z0-9_-]+\.(jpe?g|png|webp|mp4|webm)$/i.test(p)) return vitrinaBase() + p;
+    return '';
+  }
+  function isVideo(p) { return /\.(mp4|webm)$/i.test(p || ''); }
+  Mariposa.mediaUrl = mediaUrl;
+  function showFromRow(r) {
+    var num = function (v) { v = Number(v); return isFinite(v) ? Math.max(0, Math.min(100, v)) : null; };
+    return {
+      id: r.id, position: r.position | 0, visible: r.visible !== false,
+      mediaPath: r.media || '', media: mediaUrl(r.media), video: isVideo(r.media),
+      mediaMPath: r.media_m || '', mediaM: mediaUrl(r.media_m), videoM: isVideo(r.media_m),
+      phrase: r.phrase || '', label: r.label || '', title: r.title || '', cta: r.cta || '', cat: r.cat || '',
+      spots: (Array.isArray(r.spots) ? r.spots : []).filter(function (s) { return s && typeof s.code === 'string'; }).map(function (s) {
+        return { code: s.code, x: num(s.x), y: num(s.y), mx: num(s.mx), my: num(s.my) };
+      })
+    };
+  }
+  var SHOW_COLS = 'id,position,visible,media,media_m,phrase,label,title,cta,cat,spots';
   function catFromRow(r) {
     return { id: r.id, name: r.name, tint: r.tint || 'otros', phrase: r.phrase || '',
              subs: Array.isArray(r.subs) ? r.subs : [], position: r.position | 0 };
@@ -468,14 +491,20 @@
       signup: function (name, email, whatsapp, wantsWhatsapp) {
         return postRpc('customer_signup', { p_name: name || '', p_email: email || '', p_whatsapp: whatsapp || '', p_wants_whatsapp: !!wantsWhatsapp });
       },
+      // Quejas y sugerencias (solo la dueña las lee).
+      sendFeedback: function (kind, message, name, contact) {
+        return postRpc('send_feedback', { p_kind: kind, p_message: message || '', p_name: name || '', p_contact: contact || '' });
+      },
       loadCatalog: function () {
         return Promise.all([
           getJson('store_settings?select=data&id=eq.1'),
           getJson('categories?select=' + CAT_COLS + '&order=position.asc'),
-          getJson('rpc/public_products')       // solo productos visibles y su cantidad TOTAL
+          getJson('rpc/public_products'),      // solo productos visibles y su cantidad TOTAL
+          getJson('showcase?select=' + SHOW_COLS + '&visible=eq.true&order=position.asc').catch(function () { return null; })
         ]).then(function (r) {
           var out = {
             settings: settingsFromRow(r[0][0]), categories: r[1].map(catFromRow), products: r[2].map(prodFromPublic),
+            showcase: r[3] ? r[3].map(showFromRow).filter(function (x) { return x.media; }) : null,
             fromCache: false, fetchedAt: Date.now()
           };
           Mariposa.store.set(CACHE, out);
@@ -712,6 +741,31 @@
         return sb.storage.from('fotos').remove([path]).catch(function () {});
       },
 
+      /* ---- Vitrina: fotos y videos del carrusel de la portada ---- */
+      loadShowcase: function () {
+        return run(sb.from('showcase').select(SHOW_COLS).order('position')).then(function (rows) { return rows.map(showFromRow); });
+      },
+      saveShowcase: function (v) {
+        var row = { position: v.position | 0, visible: v.visible !== false, media: v.mediaPath, media_m: v.mediaMPath || null,
+          phrase: v.phrase || '', label: v.label || '', title: v.title || '', cta: v.cta || '', cat: v.cat || null,
+          spots: (v.spots || []).map(function (s) { return { code: s.code, x: s.x, y: s.y, mx: s.mx, my: s.my }; }), updated_at: new Date().toISOString() };
+        var q = v.id ? sb.from('showcase').update(row).eq('id', v.id) : sb.from('showcase').insert(row);
+        return run(q.select(SHOW_COLS).single()).then(showFromRow);
+      },
+      orderShowcase: function (ids) {
+        return Promise.all(ids.map(function (id, i) { return run(sb.from('showcase').update({ position: i + 1 }).eq('id', id)); }));
+      },
+      deleteShowcase: function (id) { return run(sb.from('showcase').delete().eq('id', id)); },
+      uploadVitrina: function (blob, ext) {
+        var path = Mariposa.uuid().replace(/-/g, '') + '.' + ext;
+        return run(sb.storage.from('vitrina').upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: false, cacheControl: '31536000' }))
+          .then(function () { return { path: path, url: mediaUrl(path) }; });
+      },
+      removeVitrina: function (path) {
+        if (!path || /^web:/.test(path)) return Promise.resolve();
+        return sb.storage.from('vitrina').remove([path]).catch(function () {});
+      },
+
       /* ---- cantidades (dueño o asistente). Devuelven {store, warehouse} ---- */
       stockEntry: function (productId, qty, note) {
         return rpc('stock_entry', { p_product_id: productId, p_qty: qty, p_note: note || '' }).then(stockOut);
@@ -750,6 +804,14 @@
       },
 
       /* ---- clientes apuntados a las novedades (dueño) ---- */
+      feedbackList: function () {
+        return run(sb.from('feedback').select('id,kind,message,name,contact,done,created_at').order('created_at', { ascending: false }).limit(500))
+          .then(function (rows) {
+            return (rows || []).map(function (r) { return { id: r.id, kind: r.kind, message: r.message, name: r.name || '', contact: r.contact || '', done: !!r.done, at: r.created_at }; });
+          });
+      },
+      feedbackDone: function (id, done) { return run(sb.from('feedback').update({ done: !!done }).eq('id', id)); },
+      feedbackDelete: function (id) { return run(sb.from('feedback').delete().eq('id', id)); },
       customersList: function () {
         return run(sb.from('customers').select('id,name,email,whatsapp,wants_email,wants_whatsapp,created_at').order('created_at', { ascending: false }).limit(5000))
           .then(function (rows) {
