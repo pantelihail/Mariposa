@@ -48,9 +48,9 @@
 <link rel="apple-touch-icon" href="mariposa-icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;700&family=Montserrat:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="css/tienda.css?v=45">
-<link rel="stylesheet" href="css/arriba.css?v=45">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&family=Montserrat:wght@400;500;600&family=Space+Mono&display=swap">
+<link rel="stylesheet" href="css/tienda.css?v=46">
+<link rel="stylesheet" href="css/arriba.css?v=46">
 </head>
 <body>
 <div class="banner" id="banner" role="status" hidden><div class="wrap" id="bannerText"></div></div>
@@ -89,7 +89,7 @@
         </g>
       </svg>
       <h1 class="wordmark" id="brand">Mariposa</h1>
-      <p class="tagline" id="tagline">Cocina, hogar y ferretería para tu casa.</p>
+      <p class="tagline" id="tagline" hidden>Cocina, hogar y ferretería para tu casa.</p>
     </div>
     <div class="search">
       <label class="sr" for="q">Buscar productos</label>
@@ -107,7 +107,16 @@
   </div>
 </nav>
 
-<main>
+<section class="looks" id="looks" aria-labelledby="looksTitle" hidden>
+  <div class="wrap">
+    <h2 class="sec-title" id="looksTitle">Inspírese</h2>
+    <p class="looks-lede">Ambientes con productos de la tienda. Los puntos muestran el precio de cada pieza.</p>
+    <div class="looks-list" id="looksList"></div>
+    <button class="looks-all" id="looksAll" type="button">Ver todo el catálogo</button>
+  </div>
+</section>
+
+<main id="catalog">
   <div class="wrap">
     <div class="titlebar">
       <h2 class="sec-title" id="listTitle">Productos</h2>
@@ -188,8 +197,8 @@
 <noscript><p class="noscript">Esta página necesita JavaScript para mostrar el catálogo. Actívalo en tu navegador.</p></noscript>
 <script src="config.js"></script>
 <script src="js/guard.js"></script>
-<script src="js/api.js?v=45"></script>
-<script src="js/arriba.js?v=45"></script>
-<script src="js/tienda.js?v=45"></script>
+<script src="js/api.js?v=46"></script>
+<script src="js/arriba.js?v=46"></script>
+<script src="js/tienda.js?v=46"></script>
 </body>
 </html>

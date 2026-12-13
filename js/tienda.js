@@ -26,7 +26,7 @@
 
   var data = null;            // { settings, categories, products, fromCache, fetchedAt }
   var lastSig = '';
-  var view = { cat: 'all', sub: 'all', q: '' };
+  var view = { cat: 'all', sub: 'all', q: '', full: false };
   var lastFetch = 0;
   var loading = false;
   var uid = 0;
@@ -489,7 +489,7 @@
       var sc = menuSection('Categorías');
       var nn = newProds().length;
       if (nn) sc.appendChild(menuItem('Lo nuevo', plural(nn, 'producto acaba de llegar', 'productos acaban de llegar'), function () { selectCat('new'); menuGo('listTitle'); }));
-      sc.appendChild(menuItem('Ver todo', null, function () { selectCat('all'); menuGo('listTitle'); }));
+      sc.appendChild(menuItem('Ver todo', null, function () { selectCat('all', true); menuGo('listTitle'); }));
       cats().forEach(function (c) {
         sc.appendChild(menuItem(c.name, null, function () { selectCat(c.id); menuGo('listTitle'); }));
       });
@@ -654,8 +654,10 @@
     });
     syncSubs();
   }
-  function selectCat(id) {
+  // full = true: "Ver todo" (todos los productos). Sin él, "todo" es la portada con los ambientes.
+  function selectCat(id, full) {
     view.cat = id;
+    view.full = !!full;
     view.sub = 'all';
     syncChips();
     renderSubs();
@@ -804,7 +806,7 @@
   }
 
   /* ------------------------------ fotos en grande ------------------------------ */
-  function okPhoto(u) { return typeof u === 'string' && /^(https:\/\/|data:image\/)/i.test(u); }
+  function okPhoto(u) { return typeof u === 'string' && (/^(https:\/\/|data:image\/)/i.test(u) || u.indexOf(location.origin + '/') === 0); }
   function photosOf(p) {
     var all = [p.photo].concat(p.photos || []).filter(okPhoto);
     return all.filter(function (u, i) { return all.indexOf(u) === i; });
@@ -930,7 +932,13 @@
     return changed ? out.join(' ') : '';
   }
 
+  function isHome() { return view.cat === 'all' && !view.q.trim() && !view.full; }
+
   function renderGrid() {
+    var home = isHome() && LOOKS.length > 0;
+    $('looks').hidden = !home;
+    $('catalog').hidden = home;
+    if (home) return;
     var qRaw = view.q.trim();
     var qs = words(qRaw).map(sound).filter(Boolean);
     var base = (view.cat === 'new' ? newProds() : prods()).filter(function (p) {
@@ -960,13 +968,12 @@
       else if (elsewhere) note = 'En esta sección no hay «' + qRaw + '», pero sí en otras:';
     }
     renderNear(note, fix);
-    // Primero lo que hay; lo agotado al final (se conserva el orden por nombre).
-    var avail = list.filter(inStock);
-    var gone = list.filter(function (p) { return !inStock(p); });
+    // Lo agotado no se muestra en la lista (sí en los ambientes, marcado "Agotado").
+    list = list.filter(inStock);
     var grid = $('grid');
     grid.textContent = '';
     ctlBoxes = [];
-    avail.concat(gone).forEach(function (p) { grid.appendChild(card(p)); });
+    list.forEach(function (p) { grid.appendChild(card(p)); });
     var none = $('empty');
     if (!list.length) {
       none.hidden = false;
@@ -996,11 +1003,103 @@
     box.hidden = !fix && !note;
   }
 
+  /* ------------------- ambientes ("compra el ambiente") ------------------- */
+  // Fotos de ambientes en la portada. Cada punto lleva al producto por su código:
+  // el precio y si hay se leen del almacén al momento.
+  var LOOKS = [
+    { img: 'ambientes/mesa-servida.jpg', w: 1200, h: 800, title: 'Una mesa para recibir',
+      phrase: ['La mesa de sus sueños', 'la hace con ', 'Mariposa'],
+      spots: [
+        { x: 48, y: 78, code: 'COC-012' },
+        { x: 47, y: 54, code: 'COC-001' },
+        { x: 79, y: 24, code: 'COC-055' },
+        { x: 17, y: 43, code: 'COC-075' }
+      ] }
+  ];
+  function byCode(code) { return prods().filter(function (p) { return p.code === code; })[0]; }
+  function closeSpots(except) {
+    var open = document.querySelectorAll('.spot.on');
+    for (var i = 0; i < open.length; i++) if (open[i] !== except) { open[i].classList.remove('on'); open[i].setAttribute('aria-expanded', 'false'); }
+  }
+  function spotCard(p) {
+    var c = el('div', 'spot-card');
+    var th = el('div', 'spot-th');
+    var pic = photosOf(p)[0];
+    if (pic) { var im = el('img'); im.alt = ''; im.loading = 'lazy'; im.src = pic; th.appendChild(im); }
+    c.appendChild(th);
+    var info = el('div', 'spot-info');
+    info.appendChild(el('p', 'spot-name', p.name));
+    info.appendChild(el('p', 'spot-price', money(p.price)));
+    var acts = el('div', 'spot-acts');
+    var msg = 'Hola, me interesa: ' + p.name + (p.code ? ' (' + p.code + ')' : '');
+    if (inStock(p)) {
+      if (cartEnabled() && maxQty(p) > 0) {
+        var add = el('button', 'spot-btn', (cart[p.id] || 0) > 0 ? 'Agregado' : 'Agregar'); add.type = 'button';
+        add.addEventListener('click', function (e) { e.stopPropagation(); setQty(p.id, Math.min((cart[p.id] || 0) + 1, maxQty(p))); add.textContent = 'Agregado'; });
+        acts.appendChild(add);
+      }
+    } else {
+      acts.appendChild(el('span', 'spot-btn spot-out', 'Agotado'));
+    }
+    var wa = waChooser({ label: inStock(p) ? 'WhatsApp' : 'Consultar', caption: 'Por WhatsApp, escribir al:', message: msg,
+      wrapCls: 'spot-wa', btnCls: 'spot-btn spot-ask', panelCls: 'spot-panel', listCls: 'ask-list', linkCls: 'ask-link' });
+    if (wa) acts.appendChild(wa);
+    info.appendChild(acts);
+    c.appendChild(info);
+    c.addEventListener('click', function (e) { e.stopPropagation(); });
+    return c;
+  }
+  function renderLooks() {
+    var box = $('looksList');
+    if (!box) return;
+    box.textContent = '';
+    LOOKS.forEach(function (L) {
+      var fig = el('figure', 'look');
+      var stage = el('div', 'look-stage');
+      stage.style.aspectRatio = L.w + ' / ' + L.h;
+      var img = el('img', 'look-img'); img.alt = L.title; img.loading = 'lazy'; img.src = L.img;
+      stage.appendChild(img);
+      if (L.phrase) {
+        var ph = el('p', 'look-phrase');
+        ph.appendChild(document.createTextNode(L.phrase[0])); ph.appendChild(el('br'));
+        ph.appendChild(document.createTextNode(L.phrase[1])); ph.appendChild(el('b', null, L.phrase[2]));
+        stage.appendChild(ph);
+      }
+      var n = 0;
+      L.spots.forEach(function (s) {
+        var p = byCode(s.code);
+        if (!p) return;
+        n++;
+        var spot = el('div', 'spot' + (s.y > 55 ? ' up' : '') + (s.x < 35 ? ' left' : s.x > 65 ? ' right' : ''));
+        spot.style.left = s.x + '%'; spot.style.top = s.y + '%';
+        var dot = el('button', 'spot-dot'); dot.type = 'button';
+        dot.setAttribute('aria-label', p.name + ', ' + money(p.price));
+        dot.setAttribute('aria-expanded', 'false');
+        dot.addEventListener('click', function (e) {
+          e.stopPropagation();
+          var on = !spot.classList.contains('on');
+          closeSpots(spot);
+          spot.classList.toggle('on', on); dot.setAttribute('aria-expanded', String(on));
+        });
+        spot.appendChild(dot);
+        spot.appendChild(spotCard(p));
+        stage.appendChild(spot);
+      });
+      fig.appendChild(stage);
+      var cap = el('figcaption', 'look-cap');
+      cap.appendChild(el('span', null, L.title + (n ? ' · ' + n + (n === 1 ? ' pieza' : ' piezas') : '')));
+      fig.appendChild(cap);
+      box.appendChild(fig);
+    });
+  }
+  document.addEventListener('click', function () { closeSpots(null); });
+
   function renderAll() {
     renderHeader();
     renderChips();
     renderSubs();
     renderPhrase();
+    renderLooks();
     renderGrid();
   }
 
@@ -1116,7 +1215,11 @@
   $('q').addEventListener('keydown', function (e) {
     if (e.key === 'Enter') { e.preventDefault(); var t = $('listTitle'); if (t && t.scrollIntoView) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   });
-  $('seeAll').addEventListener('click', function () { selectCat('all'); });
+  $('seeAll').addEventListener('click', function () { selectCat('all', true); });
+  $('looksAll').addEventListener('click', function () {
+    selectCat('all', true);
+    var t = $('listTitle'); if (t && t.scrollIntoView) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
 
   /* ---------------------------------- inicio ---------------------------------- */
   // La tienda se puede instalar como app desde el navegador (Añadir a la pantalla de inicio).
