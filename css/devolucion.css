@@ -1,6 +1,6 @@
 /* Devolver o cambiar productos de una venta */
 .dv-lines { display: grid; gap: 8px; margin: 12px 0 8px; }
-.dv-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line, #dcdcdc); border-radius: 12px; }
+.dv-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line, #DDE6EE); border-radius: 12px; }
 .dv-info { min-width: 0; }
 .dv-name { font-weight: 600; overflow-wrap: anywhere; }
 .dv-sub { font-size: 0.82rem; }

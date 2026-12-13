@@ -33,11 +33,12 @@
   };
   UI.clear = function (n) { while (n.firstChild) n.removeChild(n.firstChild); return n; };
 
-  var MARK = '<svg viewBox="0 0 32 24" aria-hidden="true" focusable="false"><g fill="currentColor">' +
-    '<path d="M16 11 C11 1 1 2 3 10 C4 14 11 14 16 12 Z"/><path d="M16 12.5 C11 13 5 16 7 21 C9 24 14 20 16 14.5 Z"/>' +
-    '<g transform="translate(32 0) scale(-1 1)"><path d="M16 11 C11 1 1 2 3 10 C4 14 11 14 16 12 Z"/><path d="M16 12.5 C11 13 5 16 7 21 C9 24 14 20 16 14.5 Z"/></g>' +
-    '<rect x="15.1" y="7" width="1.8" height="14" rx="0.9"/></g>' +
-    '<path d="M15.5 7.5 C15 4 13.5 2.5 11.5 2 M16.5 7.5 C17 4 18.5 2.5 20.5 2" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"/></svg>';
+  /* Logo: cuatro platos forman la mariposa y una cuchara es el cuerpo (el mismo de la tienda). */
+  var MARK = '<svg viewBox="52 82 408 336" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor">' +
+    '<circle cx="166" cy="196" r="80.55" stroke-width="50.9"/><circle cx="346" cy="196" r="80.55" stroke-width="50.9"/>' +
+    '<circle cx="194" cy="340" r="53.2" stroke-width="33.6"/><circle cx="318" cy="340" r="53.2" stroke-width="33.6"/></g>' +
+    '<g stroke="#FFFFFF" stroke-width="14" paint-order="stroke" fill="currentColor"><rect x="243" y="190" width="26" height="214" rx="13"/>' +
+    '<ellipse cx="256" cy="160" rx="30" ry="44"/></g></svg>';
   UI.markHtml = MARK;
 
   /* ---------- aviso breve ---------- */
