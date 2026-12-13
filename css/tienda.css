@@ -67,10 +67,10 @@ img { max-width: 100%; }
 /* Hielo: blanco frío (60%), azul acero (30%) y azul hielo (10%, realces). Colores del video de Nvidia, opción A. */
 :root[data-palette="hielo"] {
   --bg: #FFFFFF; --ink: #0F1A22; --muted: #5A6B78; --line: #DDE6EE;
-  --accent: #24506F; --accent-ink: #F1F5F7;
-  --cta: #24506F; --cta-ink: #FFFFFF;
-  --tile: #F5F7F9; --demo-bg: #CFE5F4; --badge-bg: #FFFFFF;
-  --t-cocina: #F2F6F9; --t-hogar: #F0F5F8; --t-ferreteria: #EEF2F5; --t-otros: #F3F5F7; --t-arena: #F4F6F8; --t-rosa: #F3F4F7;
+  --accent: #0F1A22; --accent-ink: #F1F5F7;
+  --cta: #0F1A22; --cta-ink: #FFFFFF;
+  --tile: #FFFFFF; --demo-bg: #FFFFFF; --badge-bg: #FFFFFF;
+  --t-cocina: #FFFFFF; --t-hogar: #FFFFFF; --t-ferreteria: #FFFFFF; --t-otros: #FFFFFF; --t-arena: #FFFFFF; --t-rosa: #FFFFFF;
 }
 
 body {
@@ -98,8 +98,8 @@ body {
   border-radius: 0 0 32px 32px;
 }
 :root[data-palette="monarca"] .head { --hero-mark: #E07A2E; --hero-muted: #D9CFC2; --hero-soft: #3A3430; }
-:root[data-palette="hielo"] .head { --hero-bg: #24506F; --hero-ink: #F1F5F7; --hero-mark: #CFE5F4; --hero-muted: #CFE5F4; --hero-soft: rgba(255, 255, 255, 0.12); }
-:root[data-palette="hielo"] .brand svg g:last-child { stroke: #24506F; fill: #F1F5F7; }
+:root[data-palette="hielo"] .head { --hero-bg: #0F1A22; --hero-ink: #F1F5F7; --hero-mark: #CFE5F4; --hero-muted: #CFE5F4; --hero-soft: rgba(255, 255, 255, 0.12); }
+:root[data-palette="hielo"] .brand svg g:last-child { stroke: #0F1A22; fill: #F1F5F7; }
 .head .wrap { padding-block: 14px 30px; max-width: 760px; }
 .head :where(a, button, input):focus-visible { outline-color: var(--hero-ink); }
 .topbar { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
@@ -570,3 +570,6 @@ html.menu-open { overflow: hidden; }
   .tnav, .vnav { pointer-events: none; }
 }
 .tile { touch-action: pan-y pinch-zoom; }
+
+/* Hielo: página blanca como una tienda de moda; las tarjetas se separan con una línea fina. */
+:root[data-palette="hielo"] .cat-btn { border-color: var(--line); }

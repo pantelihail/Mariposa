@@ -2,12 +2,12 @@
 .to-top {
   position: fixed; right: 18px; bottom: 18px; z-index: 40;
   display: grid; place-items: center; width: 48px; height: 48px; padding: 0; cursor: pointer;
-  color: #fff; background: #24506F; border: 0; border-radius: 999px;
+  color: #fff; background: #0F1A22; border: 0; border-radius: 999px;
   box-shadow: 0 6px 18px rgba(15, 26, 34, 0.28);
   animation: to-top-in 0.18s ease-out;
 }
 .to-top[hidden] { display: none; }
-.to-top:hover { background: #183A52; }
+.to-top:hover { background: #070B0E; }
 .to-top:focus-visible { outline: 3px solid #A8CDEA; outline-offset: 3px; }
 @keyframes to-top-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .to-top { animation: none; } }
