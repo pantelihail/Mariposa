@@ -9,7 +9,7 @@
 
   // Si el teléfono guardó una página vieja y le llegó este código nuevo, no casan:
   // se pide la página fresca y se recarga una sola vez, en vez de quedarse rota.
-  var NEED = ['viewer', 'viewerDots', 'menu', 'topCart', 'join'];
+  var NEED = ['viewer', 'viewerDots', 'menu', 'topCart', 'join', 'rail', 'looksBars'];
   if (NEED.some(function (id) { return !document.getElementById(id); })) {
     var KEY = 'mariposa.fresh';
     var tried = false;
@@ -243,6 +243,8 @@
   }
   function syncCtls(id) {
     ctlBoxes.forEach(function (b) { if (!id || b.getAttribute('data-id') === id) drawCtl(b); });
+    var pins = document.querySelectorAll('.pin-add');
+    for (var i = 0; i < pins.length; i++) if (!id || pins[i].getAttribute('data-id') === id) drawPinAdd(pins[i]);
   }
 
   /* Barra de abajo: aparece cuando hay algo en el pedido */
@@ -285,6 +287,7 @@
 
   function openCart() {
     if (cartUI || !cartOrder.length) return;
+    closePanel();
     var opener = document.activeElement;
     var root = el('div', 'sheet');
     var scrim = el('div', 'sheet-scrim');
@@ -343,7 +346,7 @@
   }
   // Mientras el pedido está abierto, lo de atrás no se puede tocar ni leer con el lector de pantalla.
   function setBehindInert(on) {
-    var sel = ['.banner', '.head', '.cats', 'main', '.how', '.join', '.cartbar', '.note'];
+    var sel = ['.banner', '.rail', '.head', '.cats', '.looks', 'main', '.how', '.join', '.cartbar', '.note'];
     sel.forEach(function (q) {
       var n = document.querySelectorAll(q);
       for (var i = 0; i < n.length; i++) { if (on) n[i].setAttribute('inert', ''); else n[i].removeAttribute('inert'); }
@@ -422,7 +425,7 @@
     p.hidden = !open;
     b.setAttribute('aria-expanded', String(open));
   }
-  function closePops() { setPop('waBtn', 'waPop', false); }
+  function closePops() { setPop('waBtn', 'waPop', false); setPop('railWa', 'railWaPop', false); }
   function togglePop(btnId, popId, otherBtn, otherPop) {
     var open = $(popId).hidden;
     setPop(otherBtn, otherPop, false);
@@ -448,6 +451,12 @@
       wp.appendChild(list);
     }
     if (!haveWa) setPop('waBtn', 'waPop', false);
+    // La misma lista, en la barra de la izquierda.
+    $('railWa').hidden = !haveWa;
+    var rp = $('railWaPop');
+    rp.textContent = '';
+    if (haveWa) { for (var k = 0; k < wp.children.length; k++) rp.appendChild(wp.children[k].cloneNode(true)); }
+    else setPop('railWa', 'railWaPop', false);
     renderMenu();
   }
 
@@ -717,92 +726,165 @@
     return s;
   }
 
-  function card(p) {
-    var c = catById(p.cat);
-    var out = !inStock(p);
-    var li = el('li');
-    var art = el('article', 'card' + (out ? ' out' : ''));
+  // Portada (con la foto de las mesas) o catálogo (barra fina, buscador junto a las pestañas).
+  // El buscador es uno solo: se cambia de sitio según el modo.
+  function setMode(home) {
+    var root = document.documentElement;
+    if (root.classList.contains('is-home') === home && root.classList.contains('is-cat') === !home) return;
+    root.classList.toggle('is-home', home);
+    root.classList.toggle('is-cat', !home);
+    var box = document.querySelector('.search'), q = $('q');
+    var had = document.activeElement === q;
+    if (home) document.querySelector('.head .wrap').appendChild(box);
+    else $('catTools').insertBefore(box, $('chips'));
+    q.placeholder = home ? '¿Qué necesita hoy?' : '¿Qué busca?';
+    if (had) { try { q.focus({ preventScroll: true }); } catch (e) { q.focus(); } }
+  }
 
-    var tile = el('div', 'tile');
-    tile.style.setProperty('--tint', 'var(--t-' + tintOf(c.tint) + ')');
-    var code = el('span', 'code', p.code);
+  // Mosaico como Pinterest: cada foto con su forma. Lo alto (copas, vasos) va alto;
+  // lo redondo (platos) cuadrado; el resto varía para que no salga en filas iguales.
+  function hashOf(t) { var h = 0; t = String(t || ''); for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return Math.abs(h); }
+  function ratioFor(p) {
+    var n = fold(p.name + ' ' + (p.sub || '')), h = hashOf(p.id || p.code);
+    if (/copa|vaso|botell|jarr|florer|termo|vela|cristaler/.test(n)) return h % 3 ? '2 / 3' : '3 / 4';
+    if (/plato|platic|bandej|fuente|tabla/.test(n)) return h % 3 ? '1 / 1' : '5 / 4';
+    return ['4 / 5', '1 / 1', '3 / 4', '4 / 5'][h % 4];
+  }
+  function drawPinAdd(b) {
+    var id = b.getAttribute('data-id'), q = cart[id] || 0, p = productById(id);
+    b.textContent = '';
+    if (q) b.appendChild(el('span', 'pin-q', String(q)));
+    else b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>';
+    b.classList.toggle('on', q > 0);
+    if (p) b.setAttribute('aria-label', q ? 'En tu pedido: ' + q + '. Agregar otra unidad de ' + p.name : 'Agregar ' + p.name + ' al pedido');
+    b.disabled = !!(p && q >= maxQty(p));
+  }
+  function card(p) {
+    var li = el('li', 'pin');
     var pics = photosOf(p);
+    var tile = el('button', 'pin-photo');
+    tile.type = 'button';
+    tile.style.aspectRatio = ratioFor(p);
+    tile.setAttribute('aria-label', p.name + ', ' + money(p.price) + '. Ver detalles');
     if (pics.length) {
-      var img = el('img');
-      img.alt = p.name;
-      img.loading = 'lazy';
-      img.decoding = 'async';
-      img.addEventListener('error', function () { if (img.parentNode && pics.length === 1) img.parentNode.replaceChild(code, img); });
-      img.src = pics[0];
-      // Tocar la foto la abre en grande.
-      var zoom = el('button', 'tile-zoom');
-      zoom.type = 'button';
-      zoom.setAttribute('aria-label', 'Ver foto grande de ' + p.name);
-      zoom.appendChild(img);
-      tile.appendChild(zoom);
-      var idx = 0;
-      zoom.addEventListener('click', function () { openViewer(p, idx); });
-      // Con varias fotos: flechitas pequeñas y puntitos para cambiar de foto ahí mismo.
+      var img = el('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = pics[0];
+      img.addEventListener('error', function () { img.remove(); tile.appendChild(el('span', 'code', p.code)); });
+      tile.appendChild(img);
+    } else tile.appendChild(el('span', 'code', p.code));
+    if (isNew(p)) tile.appendChild(el('span', 'badge badge-new', 'Nuevo'));
+    tile.addEventListener('click', function () { openFicha(p); });
+    var pbox = el('div', 'pin-box');
+    pbox.appendChild(tile);
+    li.appendChild(pbox);
+    if (cartEnabled() && maxQty(p) > 0) {
+      var add = el('button', 'pin-add'); add.type = 'button'; add.setAttribute('data-id', p.id);
+      add.addEventListener('click', function () {
+        var q = (cart[p.id] || 0) + 1;
+        setQty(p.id, q);
+        if (cart[p.id] === q) toast('Agregado a su pedido: ' + trunc(p.name, 40));
+      });
+      drawPinAdd(add);
+      pbox.appendChild(add);
+    }
+    var pr = el('p', 'pin-price', money(p.price));
+    if (isPack(p)) pr.appendChild(el('span', null, ' · juego de ' + p.pack));
+    li.appendChild(pr);
+    return li;
+  }
+
+  /* --------------- ventanita de abajo (ficha del producto, armar la mesa) --------------- */
+  var panelUI = null;
+  function openPanel(title, cls) {
+    closePanel();
+    var opener = document.activeElement;
+    var root = el('div', 'sheet ' + (cls || ''));
+    var scrim = el('div', 'sheet-scrim');
+    var card = el('div', 'sheet-card');
+    card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true'); card.setAttribute('aria-label', title);
+    var head = el('div', 'sheet-head');
+    head.appendChild(el('span', 'sheet-grab'));
+    var x = el('button', 'sheet-x', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Cerrar');
+    head.appendChild(x); card.appendChild(head);
+    root.appendChild(scrim); root.appendChild(card);
+    document.body.appendChild(root);
+    document.body.style.overflow = 'hidden';
+    setBehindInert(true);
+    function onKey(e) {
+      if (e.key === 'Escape') { closePanel(); return; }
+      if (e.key !== 'Tab') return;
+      var f = Array.prototype.filter.call(card.querySelectorAll('button, input, a[href]'), function (n) { return !n.disabled && n.offsetParent !== null; });
+      if (!f.length) return;
+      var first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+    document.addEventListener('keydown', onKey);
+    scrim.addEventListener('click', closePanel);
+    x.addEventListener('click', closePanel);
+    panelUI = { root: root, onKey: onKey, opener: opener };
+    setTimeout(function () { try { x.focus({ preventScroll: true }); } catch (e) {} }, 0);
+    return card;
+  }
+  function closePanel() {
+    if (!panelUI) return;
+    var u = panelUI; panelUI = null;
+    document.removeEventListener('keydown', u.onKey);
+    u.root.remove();
+    if (!cartUI) { document.body.style.overflow = ''; setBehindInert(false); }
+    try { if (u.opener && document.body.contains(u.opener)) u.opener.focus({ preventScroll: true }); } catch (e) {}
+  }
+
+  // Ficha: al tocar la foto de un producto. Foto grande, precio, medidas, cuántos hay y agregar.
+  function openFicha(p) {
+    var card = openPanel(p.name, 'ficha');
+    var pics = photosOf(p), idx = 0;
+    var big = el('div', 'fi-photo');
+    if (pics.length) {
+      var img = el('img'); img.alt = p.name; img.src = pics[0];
+      var zoom = el('button', 'fi-zoom'); zoom.type = 'button'; zoom.setAttribute('aria-label', 'Ver la foto en grande');
+      zoom.appendChild(img); big.appendChild(zoom);
+      zoom.addEventListener('click', function () { var i = idx; closePanel(); openViewer(p, i); });
       if (pics.length > 1) {
-        var dots = el('span', 'tdots');
-        dots.setAttribute('aria-hidden', 'true');
+        var dots = el('span', 'tdots'); dots.setAttribute('aria-hidden', 'true');
         pics.forEach(function () { dots.appendChild(el('i')); });
         var show = function (i) {
-          idx = (i + pics.length) % pics.length;
-          img.src = pics[idx];
+          idx = (i + pics.length) % pics.length; img.src = pics[idx];
           for (var k = 0; k < dots.children.length; k++) dots.children[k].className = k === idx ? 'on' : '';
         };
-        var prev = el('button', 'tnav tprev'); prev.type = 'button'; prev.setAttribute('aria-label', 'Foto anterior de ' + p.name);
-        prev.appendChild(el('span', null, '‹'));
-        var next = el('button', 'tnav tnext'); next.type = 'button'; next.setAttribute('aria-label', 'Foto siguiente de ' + p.name);
-        next.appendChild(el('span', null, '›'));
+        var prev = el('button', 'fi-nav fi-prev', '‹'); prev.type = 'button'; prev.setAttribute('aria-label', 'Foto anterior');
+        var next = el('button', 'fi-nav fi-next', '›'); next.type = 'button'; next.setAttribute('aria-label', 'Foto siguiente');
         prev.addEventListener('click', function () { show(idx - 1); });
         next.addEventListener('click', function () { show(idx + 1); });
-        // En el teléfono las flechitas no se ven: se desliza el dedo sobre la foto.
         var t0 = null;
-        tile.addEventListener('touchstart', function (e) {
-          t0 = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
-        }, { passive: true });
-        tile.addEventListener('touchend', function (e) {
-          if (!t0) return;
-          var dx = e.changedTouches[0].clientX - t0.x, dy = e.changedTouches[0].clientY - t0.y; t0 = null;
-          if (Math.abs(dx) > 30 && Math.abs(dx) > Math.abs(dy) * 1.5) { show(idx + (dx < 0 ? 1 : -1)); if (e.cancelable) e.preventDefault(); }
+        big.addEventListener('touchstart', function (e) { t0 = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+        big.addEventListener('touchend', function (e) {
+          if (t0 == null) return; var dx = e.changedTouches[0].clientX - t0; t0 = null;
+          if (Math.abs(dx) > 30) { show(idx + (dx < 0 ? 1 : -1)); if (e.cancelable) e.preventDefault(); }
         });
-        tile.appendChild(prev); tile.appendChild(next); tile.appendChild(dots);
-        show(0);
+        big.appendChild(prev); big.appendChild(next); big.appendChild(dots); show(0);
       }
-    } else {
-      tile.appendChild(code);
-    }
-    if (out) tile.appendChild(el('span', 'badge', 'Agotado'));
-    else if (isNew(p)) tile.appendChild(el('span', 'badge badge-new', 'Nuevo'));
-    art.appendChild(tile);
-
-    var meta = el('div', 'meta');
-    meta.appendChild(el('h2', 'name', p.name));
-    var pr = el('span', 'price', money(p.price));
-    if (isPack(p)) pr.appendChild(el('span', 'price-pack', 'Juego de ' + p.pack));
-    meta.appendChild(pr);
-    art.appendChild(meta);
-
-    if (p.desc) art.appendChild(el('p', 'desc', p.desc));
-
-    if (!out) {
-      var st = el('p', 'stock');
-      st.appendChild(uncounted(p) ? el('span', 'st has', 'Disponible') : stockPill(total(p), p));
-      art.appendChild(st);
-      var ctl = cartControl(p);
-      if (ctl) art.appendChild(ctl);
-      var ask = waChooser({
-        label: 'Consultar',
-        caption: 'Por WhatsApp, escribir al:',
-        message: 'Hola, me interesa: ' + p.name + (isPack(p) ? ', juego de ' + p.pack : '') + (p.code ? ' (' + p.code + ')' : ''),
-        wrapCls: 'ask-wrap', btnCls: 'ask', panelCls: 'ask-panel', listCls: 'ask-list', linkCls: 'ask-link'
-      });
-      if (ask) art.appendChild(ask);
-    }
-    li.appendChild(art);
-    return li;
+    } else big.appendChild(el('span', 'code', p.code));
+    card.appendChild(big);
+    card.appendChild(el('h2', 'fi-name', p.name));
+    var pr = el('p', 'fi-price', money(p.price));
+    if (isPack(p)) pr.appendChild(el('span', null, ' · juego de ' + p.pack));
+    card.appendChild(pr);
+    if (p.desc) card.appendChild(el('p', 'fi-desc', p.desc));
+    var facts = el('dl', 'fi-facts');
+    function fact(k, v) { var d = el('div'); d.appendChild(el('dt', null, k)); d.appendChild(el('dd', null, v)); facts.appendChild(d); }
+    if (isPack(p)) fact('El juego trae', p.pack + ' piezas');
+    var n = total(p);
+    fact('Disponible', !inStock(p) ? 'Agotado' : uncounted(p) ? 'Sí' : (n <= 3 ? 'Quedan ' : 'Hay ') + n + (isPack(p) ? (n === 1 ? ' juego' : ' juegos') : ''));
+    if (p.code) fact('Código', p.code);
+    card.appendChild(facts);
+    var ctl = cartControl(p);
+    if (ctl) { ctl.classList.add('fi-ctl'); ctl._refs.add.textContent = 'Agregar al pedido'; card.appendChild(ctl); }
+    var ask = waChooser({
+      label: 'Consultar por WhatsApp', caption: 'Por WhatsApp, escribir al:',
+      message: 'Hola, me interesa: ' + p.name + (isPack(p) ? ', juego de ' + p.pack : '') + (p.code ? ' (' + p.code + ')' : ''),
+      wrapCls: 'ask-wrap fi-ask', btnCls: 'ask', panelCls: 'ask-panel', listCls: 'ask-list', linkCls: 'ask-link'
+    });
+    if (ask) card.appendChild(ask);
   }
 
   /* ------------------------------ fotos en grande ------------------------------ */
@@ -936,9 +1018,11 @@
 
   function renderGrid() {
     var home = isHome() && LOOKS.length > 0;
+    setMode(home);
     $('looks').hidden = !home;
     $('catalog').hidden = home;
-    if (home) return;
+    if (home) { playLooks(); return; }
+    stopTimer();
     var qRaw = view.q.trim();
     var qs = words(qRaw).map(sound).filter(Boolean);
     var base = (view.cat === 'new' ? newProds() : prods()).filter(function (p) {
@@ -1004,17 +1088,22 @@
   }
 
   /* ------------------- ambientes ("compra el ambiente") ------------------- */
-  // Fotos de ambientes en la portada. Cada punto lleva al producto por su código:
-  // el precio y si hay se leen del almacén al momento.
+  // Fotos de ambientes en la portada ("Mesas de La Habana"). Pasan solas; el cliente las para tocándolas.
+  // Cada número lleva al producto por su código: el precio y si hay se leen del almacén al momento.
+  // x, y = posición en la foto ancha (computadora); mx, my = en la foto alta (teléfono).
+  // Con cat (y sin números) el botón lleva a esa categoría.
   var LOOKS = [
-    { img: 'ambientes/mesa-servida.jpg', w: 1200, h: 800, title: 'Una mesa para recibir',
+    { img: 'ambientes/mesa-servida.jpg', w: 1200, h: 800, imgM: 'ambientes/mesa-servida-v.jpg', wM: 800, hM: 1000,
+      label: 'El paladar · mesa para dos', title: 'Una mesa para recibir', cta: 'Armar esta mesa',
       phrase: ['La mesa de sus sueños', 'la hace con ', 'Mariposa'],
       spots: [
-        { x: 48, y: 78, code: 'COC-012' },
-        { x: 47, y: 54, code: 'COC-001' },
-        { x: 79, y: 24, code: 'COC-055' },
-        { x: 17, y: 43, code: 'COC-075' }
-      ] }
+        { x: 48, y: 78, mx: 58, my: 78, code: 'COC-012' },
+        { x: 79, y: 24, mx: 20, my: 36, code: 'COC-055' },
+        { x: 17, y: 43, mx: 9, my: 46, code: 'COC-075' },
+        { x: 47, y: 54, mx: 61, my: 51, code: 'COC-001' }
+      ] },
+    { img: 'ambientes/hogar-rincon.jpg', w: 800, h: 1000, label: 'Para la casa', title: 'Un rincón para quedarse',
+      phrase: ['Pequeños detalles', 'hacen un ', 'hogar'], cat: 'hogar', spots: [] }
   ];
   function byCode(code) { return prods().filter(function (p) { return p.code === code; })[0]; }
   function closeSpots(except) {
@@ -1049,65 +1138,246 @@
     c.addEventListener('click', function (e) { e.stopPropagation(); });
     return c;
   }
+  var LOOK_MS = 6000;
+  var lk = { i: 0, timer: null, stopped: false };
+  function lookPieces(L) {
+    var seen = {}, out = [];
+    L.spots.forEach(function (s) { var p = byCode(s.code); if (p && !seen[p.id]) { seen[p.id] = 1; out.push(p); } });
+    return out;
+  }
+  function lookSum(pieces) { var t = 0; pieces.forEach(function (p) { if (inStock(p)) t += p.price; }); return t; }
+  function lookAction(L, pieces) {
+    if (pieces.length) { if (cartEnabled()) openArmar(L, pieces); return; }
+    if (L.cat) { selectCat(L.cat); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  }
+  function lookCtaText(L, pieces) {
+    if (pieces.length) return L.cta || 'Armar este ambiente';
+    var c = L.cat ? catById(L.cat) : null;
+    return 'Ver ' + (c && c.name ? c.name.toLowerCase() : 'productos');
+  }
   function renderLooks() {
     var box = $('looksList');
     if (!box) return;
     box.textContent = '';
-    LOOKS.forEach(function (L) {
+    LOOKS.forEach(function (L, li) {
+      var pieces = lookPieces(L);
       var fig = el('figure', 'look');
+      fig.setAttribute('aria-roledescription', 'diapositiva');
+      fig.setAttribute('aria-label', (li + 1) + ' de ' + LOOKS.length + ': ' + L.title);
       var stage = el('div', 'look-stage');
-      stage.style.aspectRatio = L.w + ' / ' + L.h;
-      var img = el('img', 'look-img'); img.alt = L.title; img.loading = 'lazy'; img.src = L.img;
-      stage.appendChild(img);
+      stage.style.setProperty('--ar', L.w + ' / ' + L.h);
+      stage.style.setProperty('--arm', (L.wM || L.w) + ' / ' + (L.hM || L.h));
+      var pic = document.createElement('picture');
+      if (L.imgM) { var src = document.createElement('source'); src.media = '(max-width: 899px)'; src.srcset = L.imgM; pic.appendChild(src); }
+      var img = el('img', 'look-img'); img.alt = L.title; img.draggable = false; img.loading = li ? 'lazy' : 'eager'; img.src = L.img;
+      pic.appendChild(img); stage.appendChild(pic);
+      stage.appendChild(el('span', 'look-shade'));
       if (L.phrase) {
         var ph = el('p', 'look-phrase');
         ph.appendChild(document.createTextNode(L.phrase[0])); ph.appendChild(el('br'));
         ph.appendChild(document.createTextNode(L.phrase[1])); ph.appendChild(el('b', null, L.phrase[2]));
         stage.appendChild(ph);
       }
-      var n = 0;
+      var num = 0;
       L.spots.forEach(function (s) {
         var p = byCode(s.code);
         if (!p) return;
-        n++;
-        var spot = el('div', 'spot' + (s.y > 55 ? ' up' : '') + (s.x < 35 ? ' left' : s.x > 65 ? ' right' : ''));
-        spot.style.left = s.x + '%'; spot.style.top = s.y + '%';
-        var dot = el('button', 'spot-dot'); dot.type = 'button';
-        dot.setAttribute('aria-label', p.name + ', ' + money(p.price));
+        num++;
+        var spot = el('div', 'spot' + (s.mx == null ? ' no-m' : ''));
+        spot.style.setProperty('--x', s.x + '%'); spot.style.setProperty('--y', s.y + '%');
+        if (s.mx != null) { spot.style.setProperty('--mx', s.mx + '%'); spot.style.setProperty('--my', s.my + '%'); }
+        var dot = el('button', 'spot-dot', pad(num)); dot.type = 'button';
+        dot.setAttribute('aria-label', pad(num) + ': ' + p.name + ', ' + money(p.price));
         dot.setAttribute('aria-expanded', 'false');
         dot.addEventListener('click', function (e) {
           e.stopPropagation();
+          stopLooks();
           var on = !spot.classList.contains('on');
           closeSpots(spot);
+          // La tarjetita se abre hacia donde hay sitio.
+          var rx = spot.offsetLeft / Math.max(1, stage.clientWidth), ry = spot.offsetTop / Math.max(1, stage.clientHeight);
+          spot.classList.toggle('up', ry > 0.55); spot.classList.toggle('left', rx < 0.35); spot.classList.toggle('right', rx > 0.65);
           spot.classList.toggle('on', on); dot.setAttribute('aria-expanded', String(on));
         });
         spot.appendChild(dot);
         spot.appendChild(spotCard(p));
         stage.appendChild(spot);
       });
+      if (LOOKS.length > 1) {
+        [['‹', -1, 'Anterior'], ['›', 1, 'Siguiente']].forEach(function (a) {
+          var b = el('button', 'look-nav ' + (a[1] < 0 ? 'prev' : 'next'), a[0]); b.type = 'button'; b.setAttribute('aria-label', a[2]);
+          b.addEventListener('click', function (e) { e.stopPropagation(); stopLooks(); goLook(lk.i + a[1]); });
+          stage.appendChild(b);
+        });
+      }
+      // Teléfono: botón sobre la foto. Computadora: la lista de piezas al lado.
+      var can = pieces.length ? cartEnabled() : !!L.cat;
+      if (can) {
+        var cta = el('button', 'look-cta'); cta.type = 'button';
+        cta.appendChild(el('span', null, lookCtaText(L, pieces)));
+        cta.appendChild(el('span', null, '→'));
+        cta.addEventListener('click', function (e) { e.stopPropagation(); stopLooks(); lookAction(L, pieces); });
+        stage.appendChild(cta);
+      }
       fig.appendChild(stage);
-      var cap = el('figcaption', 'look-cap');
-      cap.appendChild(el('span', null, L.title + (n ? ' · ' + n + (n === 1 ? ' pieza' : ' piezas') : '')));
-      fig.appendChild(cap);
+      var side = el('div', 'look-side');
+      side.appendChild(el('p', 'look-label', L.label || ''));
+      side.appendChild(el('h3', 'look-title', L.title));
+      if (pieces.length) {
+        var ol = el('ol', 'look-rows');
+        pieces.forEach(function (p, i) {
+          var r = el('li', inStock(p) ? null : 'out');
+          r.appendChild(el('span', 'n', pad(i + 1)));
+          var nm = el('button', 'nm', p.name); nm.type = 'button';
+          nm.addEventListener('click', function () { stopLooks(); openFicha(p); });
+          r.appendChild(nm);
+          r.appendChild(el('span', 'pr', inStock(p) ? money(p.price) : 'Agotado'));
+          ol.appendChild(r);
+        });
+        side.appendChild(ol);
+        var tot = el('p', 'look-total'); tot.appendChild(el('span', null, 'Todo junto')); tot.appendChild(el('span', null, money(lookSum(pieces))));
+        side.appendChild(tot);
+      } else side.appendChild(el('p', 'look-text', 'Cestas, velas y cositas para la casa. Toque para ver lo que tenemos.'));
+      if (can) {
+        var go = el('button', 'look-go', lookCtaText(L, pieces)); go.type = 'button';
+        go.addEventListener('click', function () { stopLooks(); lookAction(L, pieces); });
+        side.appendChild(go);
+      }
+      fig.appendChild(side);
       box.appendChild(fig);
     });
-    // Carrusel: un puntito por ambiente; se desliza con el dedo.
-    var dots = $('looksDots');
-    dots.textContent = '';
-    dots.hidden = LOOKS.length < 2;
-    if (LOOKS.length < 2) return;
-    LOOKS.forEach(function (L, i) {
-      var b = el('button', i === 0 ? 'on' : null); b.type = 'button'; b.setAttribute('aria-label', 'Ambiente ' + (i + 1));
-      b.addEventListener('click', function () { box.scrollTo({ left: box.clientWidth * i, behavior: 'smooth' }); });
-      dots.appendChild(b);
-    });
+    if (lk.i >= LOOKS.length) lk.i = 0;
+    drawBars();
     box.onscroll = function () {
-      var i = Math.round(box.scrollLeft / Math.max(1, box.clientWidth));
-      for (var k = 0; k < dots.children.length; k++) dots.children[k].className = k === i ? 'on' : '';
+      var k = box.children;
+      if (k.length < 2) return;
+      var step = k[1].offsetLeft - k[0].offsetLeft;
+      var i = Math.round(box.scrollLeft / Math.max(1, step));
+      if (i !== lk.i) { lk.i = i; drawBars(); }
     };
+    if (!box._stopper) {
+      box._stopper = true;
+      // Tocar el carrusel lo detiene; después se pasa con el dedo o con las flechas.
+      ['pointerdown', 'touchstart', 'wheel'].forEach(function (ev) { box.addEventListener(ev, stopLooks, { passive: true }); });
+      // Con el ratón también se puede arrastrar a los lados.
+      var mx = null;
+      box.addEventListener('pointerdown', function (e) { mx = e.pointerType === 'mouse' ? e.clientX : null; });
+      box.addEventListener('pointerup', function (e) {
+        if (mx == null) return;
+        var dx = e.clientX - mx; mx = null;
+        if (Math.abs(dx) > 40) goLook(lk.i + (dx < 0 ? 1 : -1));
+      });
+    }
+  }
+  function drawBars() {
+    var bars = $('looksBars');
+    bars.textContent = '';
+    bars.hidden = LOOKS.length < 2;
+    if (LOOKS.length < 2) return;
+    bars.style.setProperty('--look-ms', LOOK_MS + 'ms');
+    for (var k = 0; k < LOOKS.length; k++) {
+      var b = el('i', k < lk.i ? 'done' : k === lk.i ? 'on' : null);
+      b.appendChild(el('b'));
+      bars.appendChild(b);
+    }
+    bars.classList.toggle('stopped', lk.stopped);
+  }
+  function goLook(i) {
+    var box = $('looksList'), n = box.children.length;
+    if (!n) return;
+    lk.i = (i + n) % n;
+    box.scrollTo({ left: box.children[lk.i].offsetLeft, behavior: 'smooth' });
+    drawBars();
+  }
+  function stopTimer() { if (lk.timer) { clearInterval(lk.timer); lk.timer = null; } }
+  function stopLooks() { if (lk.stopped) return; lk.stopped = true; stopTimer(); drawBars(); }
+  function playLooks() {
+    if (lk.stopped || lk.timer || LOOKS.length < 2) return;
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) { lk.stopped = true; drawBars(); return; }
+    lk.timer = setInterval(function () {
+      if (document.hidden || panelUI || cartUI || $('looks').hidden || document.querySelector('.spot.on')) return;
+      goLook(lk.i + 1);
+    }, LOOK_MS);
+  }
+
+  // «Armar esta mesa»: todas las piezas de la foto, con cuántas quiere de cada una.
+  function openArmar(L, pieces) {
+    var card = openPanel(L.title, 'armar');
+    card.appendChild(el('h2', 'ar-title', L.label || L.title));
+    card.appendChild(el('p', 'ar-sub', 'Elija cuántos quiere de cada pieza'));
+    var qty = {}, list = el('ul', 'ar-list');
+    var totEl = el('p', 'ar-total');
+    var addBtn = el('button', 'ar-add', 'Agregar al pedido'); addBtn.type = 'button';
+    function draw() {
+      var t = 0, c = 0;
+      pieces.forEach(function (p) { t += qty[p.id] * p.price; c += qty[p.id]; });
+      totEl.textContent = '';
+      totEl.appendChild(el('span', null, 'Total · ' + plural(c, 'pieza', 'piezas')));
+      totEl.appendChild(el('b', null, money(t)));
+      addBtn.disabled = !c;
+    }
+    pieces.forEach(function (p, i) {
+      var ok = inStock(p) && maxQty(p) > 0;
+      qty[p.id] = ok ? 1 : 0;
+      var row = el('li', ok ? null : 'off');
+      var th = el('button', 'ar-th'); th.type = 'button'; th.setAttribute('aria-label', 'Ver ' + p.name);
+      var pic = photosOf(p)[0];
+      if (pic) { var im = el('img'); im.alt = ''; im.src = pic; th.appendChild(im); }
+      th.addEventListener('click', function () { openFicha(p); });
+      row.appendChild(th);
+      var tx = el('div', 'ar-tx');
+      tx.appendChild(el('p', 'ar-name', pad(i + 1) + ' · ' + p.name));
+      tx.appendChild(el('p', 'ar-price', ok ? money(p.price) + (isPack(p) ? ' · juego de ' + p.pack : '') : 'Agotado'));
+      row.appendChild(tx);
+      if (ok) {
+        var st = el('div', 'ar-step'); st.setAttribute('role', 'group'); st.setAttribute('aria-label', 'Cantidad de ' + p.name);
+        var mn = el('button', null, '−'); mn.type = 'button'; mn.setAttribute('aria-label', 'Una menos');
+        var qn = el('span', null, '1'); qn.setAttribute('aria-live', 'polite');
+        var pl = el('button', null, '+'); pl.type = 'button'; pl.setAttribute('aria-label', 'Una más');
+        var set = function (q) {
+          qty[p.id] = Math.max(0, Math.min(maxQty(p), q));
+          qn.textContent = String(qty[p.id]); row.classList.toggle('off', !qty[p.id]);
+          mn.disabled = !qty[p.id]; pl.disabled = qty[p.id] >= maxQty(p); draw();
+        };
+        mn.addEventListener('click', function () { set(qty[p.id] - 1); });
+        pl.addEventListener('click', function () { set(qty[p.id] + 1); });
+        st.appendChild(mn); st.appendChild(qn); st.appendChild(pl);
+        row.appendChild(st);
+        set(1);
+      }
+      list.appendChild(row);
+    });
+    card.appendChild(list);
+    card.appendChild(totEl);
+    addBtn.addEventListener('click', function () {
+      var n = 0;
+      pieces.forEach(function (p) {
+        var q = qty[p.id];
+        if (!q) return;
+        var want = Math.min(maxQty(p), (cart[p.id] || 0) + q);
+        setQty(p.id, want);
+        if (cart[p.id] === want) n += q;
+      });
+      closePanel();
+      if (n) toast('Agregamos ' + plural(n, 'pieza', 'piezas') + ' a su pedido.');
+    });
+    card.appendChild(addBtn);
+    var wa = waChooser({ label: 'Consultar por WhatsApp', caption: 'Por WhatsApp, escribir al:',
+      message: 'Hola, me interesa «' + L.title + '»: ' + pieces.map(function (p) { return p.name + (p.code ? ' (' + p.code + ')' : ''); }).join(', '),
+      wrapCls: 'ask-wrap fi-ask', btnCls: 'ask', panelCls: 'ask-panel', listCls: 'ask-list', linkCls: 'ask-link' });
+    if (wa) card.appendChild(wa);
+    draw();
   }
   document.addEventListener('click', function () { closeSpots(null); });
 
+  // Enlaces directos: …/#catalogo abre todo el catálogo; …/#cocina o …/#hogar, esa categoría.
+  function openFromHash() {
+    var h = '';
+    try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) { return; }
+    if (h === 'catalogo') selectCat('all', true);
+    else if (h && cats().some(function (c) { return c.id === h; })) selectCat(h);
+  }
   function renderAll() {
     renderHeader();
     renderChips();
@@ -1151,6 +1421,7 @@
       lastSig = sig;
       var cartChanged = reconcileCart();
       if (first || changed) renderAll();
+      if (first) openFromHash();
       else renderHeader();           // solo la hora y el aviso
       if (cartChanged || first || changed) renderCart();
     }, function (e) {
@@ -1216,12 +1487,24 @@
   });
   $('menuBtn').addEventListener('click', openMenu);
   $('menuClose').addEventListener('click', closeMenu);
-  $('menu').addEventListener('close', function () { document.documentElement.classList.remove('menu-open'); $('menuBtn').focus({ preventScroll: true }); });
+  $('menu').addEventListener('close', function () { document.documentElement.classList.remove('menu-open'); $('railMenu').focus({ preventScroll: true }); });
   $('menu').addEventListener('click', function (e) { if (e.target === $('menu')) closeMenu(); });   // tocar fuera cierra
   $('waBtn').addEventListener('click', function () { setPop('waBtn', 'waPop', $('waPop').hidden); });
+  $('railMenu').addEventListener('click', openMenu);
+  $('railWa').addEventListener('click', function () { setPop('railWa', 'railWaPop', $('railWaPop').hidden); });
+  // Inicio: vuelve a la portada (sin búsqueda ni categoría) y sube arriba del todo.
+  function goHome() {
+    closePops();
+    var q = $('q'); if (q.value) { q.value = ''; view.q = ''; }
+    selectCat('all');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  $('railHome').addEventListener('click', function () { goHome(); });
+  $('railLogo').addEventListener('click', function () { goHome(); });
+  $('brand').addEventListener('click', function () { if (!isHome()) goHome(); });
   document.addEventListener('click', function (e) {
     var t = e.target;
-    if (t && t.closest && !t.closest('.topbar')) closePops();
+    if (t && t.closest && !t.closest('.topbar') && !t.closest('.rail')) closePops();
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePops(); });
 
