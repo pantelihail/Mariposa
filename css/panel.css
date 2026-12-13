@@ -6,17 +6,17 @@
    ===================================================================== */
 :root {
   color-scheme: light;
-  /* Paleta Monarca: marfil, carbón cálido y naranja monarca (este último solo en la tienda y avisos). */
+  /* Paleta Hielo: blanco frío, azul acero y azul hielo (colores de la marca desde dic-2026). */
   --bg: #FFFFFF;
-  --surface: #FBF7F0;
-  --ink: #2B2724;
-  --muted: #6B6158;
-  --line: #E8DFD2;
-  --accent: #2B2724;
-  --accent-strong: #171412;
-  --accent-ink: #FBF7F0;
-  --accent-soft: #F3EADC;
-  --brand-orange: #E07A2E;
+  --surface: #F5F7F9;
+  --ink: #0F1A22;
+  --muted: #5A6B78;
+  --line: #DDE6EE;
+  --accent: #24506F;
+  --accent-strong: #183A52;
+  --accent-ink: #F1F5F7;
+  --accent-soft: #E3EEF6;
+  --brand-orange: #CFE5F4;
   --ok: #2C6B4E;
   --ok-bg: #E6F2EC;
   --warn: #8A5300;
