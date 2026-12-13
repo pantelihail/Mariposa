@@ -1091,6 +1091,20 @@
       fig.appendChild(cap);
       box.appendChild(fig);
     });
+    // Carrusel: un puntito por ambiente; se desliza con el dedo.
+    var dots = $('looksDots');
+    dots.textContent = '';
+    dots.hidden = LOOKS.length < 2;
+    if (LOOKS.length < 2) return;
+    LOOKS.forEach(function (L, i) {
+      var b = el('button', i === 0 ? 'on' : null); b.type = 'button'; b.setAttribute('aria-label', 'Ambiente ' + (i + 1));
+      b.addEventListener('click', function () { box.scrollTo({ left: box.clientWidth * i, behavior: 'smooth' }); });
+      dots.appendChild(b);
+    });
+    box.onscroll = function () {
+      var i = Math.round(box.scrollLeft / Math.max(1, box.clientWidth));
+      for (var k = 0; k < dots.children.length; k++) dots.children[k].className = k === i ? 'on' : '';
+    };
   }
   document.addEventListener('click', function () { closeSpots(null); });
 

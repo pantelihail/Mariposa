@@ -652,3 +652,13 @@ html.menu-open { overflow: hidden; }
   .spot-wa .chev, .spot-ask .chev { display: none; }
 }
 .tagline[hidden] { display: none; }
+/* Ambientes en carrusel (sin título: la foto habla sola) */
+.looks .wrap { padding-top: 26px; }
+.looks-list { display: grid; grid-auto-flow: column; grid-auto-columns: 100%; gap: 12px;
+  overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+.looks-list::-webkit-scrollbar { display: none; }
+.look { scroll-snap-align: start; }
+.looks-dots { display: flex; justify-content: center; gap: 8px; margin-top: 12px; }
+.looks-dots[hidden] { display: none; }
+.looks-dots button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%; background: var(--line); cursor: pointer; }
+.looks-dots button.on { background: var(--ink); }
