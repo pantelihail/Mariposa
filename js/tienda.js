@@ -1074,7 +1074,7 @@
     var home = isHome() && LOOKS.length > 0;
     setMode(home);
     $('looks').hidden = !home;
-    if (home) { playLooks(); playActiveVideo(); } else stopTimer();
+    if (home) { placeLooks(); playLooks(); playActiveVideo(); } else stopTimer();
     var qRaw = view.q.trim();
     var qs = words(qRaw).map(sound).filter(Boolean);
     var base = (view.cat === 'new' ? newProds() : prods()).filter(function (p) {
@@ -1250,6 +1250,43 @@
     var c = L.cat ? catById(L.cat) : null;
     return 'Ver ' + (c && c.name ? c.name.toLowerCase() : 'productos');
   }
+  // La foto llena la pantalla y se recorta: los números se mueven con ella para quedar sobre su producto.
+  // El botón va abajo, dentro de la foto; si ahí cae un número, se sube un poco la foto y, si no basta, el botón.
+  function placeLook(stage) {
+    var W = stage.clientWidth, H = stage.clientHeight, media = stage.querySelector('.look-img');
+    if (!W || !H || !media) return;
+    var iw = media.naturalWidth || media.videoWidth, ih = media.naturalHeight || media.videoHeight, known = iw > 0 && ih > 0;
+    var k = known ? Math.max(W / iw, H / ih) : 1, pw = known ? iw * k : W, phh = known ? ih * k : H;
+    var cta = stage.querySelector('.look-cta'), rx = 0, ry = 0, y = 0;
+    if (cta) { rx = cta.offsetWidth / 2 + 24; ry = cta.offsetHeight / 2 + 24; y = H - 28 - cta.offsetHeight / 2; }
+    var pts = Array.prototype.map.call(stage.querySelectorAll('.spot'), function (sp) {
+      var st = sp.style, m = PHONE.matches && st.getPropertyValue('--mx');
+      return { st: st, on: !!sp.offsetParent, px: parseFloat(st.getPropertyValue(m ? '--mx' : '--x')) / 100, py: parseFloat(st.getPropertyValue(m ? '--my' : '--y')) / 100 };
+    });
+    function put(f) {
+      pts.forEach(function (q) {
+        q.cx = Math.max(24, Math.min(W - 24, q.px * pw + (W - pw) / 2));
+        q.cy = Math.max(24, Math.min(H - 24, q.py * phh + (H - phh) * f));
+      });
+    }
+    function free(at) { return pts.every(function (q) { return !q.on || Math.abs(q.cx - W / 2) > rx || Math.abs(q.cy - at) > ry; }); }
+    // Foto vertical en pantalla ancha: se recorta más por abajo, para no cortar lo que está encima de la mesa.
+    var base = ih > iw && W > H ? 0.2 : 0.5, fy = base;
+    put(fy);
+    while (cta && !free(y) && fy < 0.95) { fy += 0.05; put(fy); }
+    if (cta && !free(y)) {
+      fy = base; put(fy);
+      var up = y;
+      while (!free(up) && up > H / 2) up -= 4;
+      if (free(up)) y = up;
+    }
+    media.style.objectPosition = '50% ' + Math.round(fy * 100) + '%';
+    pts.forEach(function (q) { q.st.left = q.cx + 'px'; q.st.top = q.cy + 'px'; });
+    if (cta) cta.style.top = y + 'px';
+  }
+  function placeLooks() { Array.prototype.forEach.call(document.querySelectorAll('.look-stage'), placeLook); }
+  window.addEventListener('resize', placeLooks);
+
   function renderLooks() {
     var box = $('looksList');
     if (!box) return;
@@ -1268,6 +1305,7 @@
           var w = media.naturalWidth || media.videoWidth, h = media.naturalHeight || media.videoHeight;
           if (!(L.w > 0)) setAr(w, h, false);
           if (!((L.wM || L.w) > 0)) setAr(w, h, true);
+          placeLook(stage);
         };
         media.addEventListener(media.tagName === 'VIDEO' ? 'loadedmetadata' : 'load', done);
         if (media.complete && media.naturalWidth) done();
@@ -1322,16 +1360,14 @@
           stage.appendChild(b);
         });
       }
-      // Teléfono: botón sobre la foto. Computadora: la lista de piezas al lado.
       var can = pieces.length ? cartEnabled() : !!L.cat, cta = null;
       if (can) {
         cta = el('button', 'look-cta'); cta.type = 'button';
-        cta.appendChild(el('span', null, lookCtaText(L, pieces)));
-        cta.appendChild(el('span', null, '→'));
+        cta.textContent = lookCtaText(L, pieces);
         cta.addEventListener('click', function (e) { e.stopPropagation(); holdLooks(); lookAction(L, pieces); });
       }
+      if (cta) stage.appendChild(cta);
       fig.appendChild(stage);
-      if (cta) fig.appendChild(cta);   // la pleca va debajo de la foto, no encima
       var side = el('div', 'look-side');
       side.appendChild(el('p', 'look-label', L.label || ''));
       side.appendChild(el('h3', 'look-title', L.title));
@@ -1360,6 +1396,7 @@
     });
     if (lk.i >= LOOKS.length) lk.i = 0;
     drawBars();
+    placeLooks();
     setTimeout(playActiveVideo, 0);
     box.onscroll = function () {
       var k = box.children;
