@@ -783,17 +783,13 @@ html.menu-open { overflow: hidden; }
 .fi-nav { position: absolute; top: 50%; width: 36px; height: 36px; margin-top: -18px; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.92); color: var(--ink); font-size: 1.3rem; cursor: pointer; }
 .fi-prev { left: 8px; } .fi-next { right: 8px; }
 .fi-name { margin: 14px 0 0; font: 600 1.6rem/1.1 var(--font-display); }
-.fi-price { margin: 6px 0 0; font: 400 1.1rem/1.3 var(--font-mono); }
-.fi-price span { font-size: 0.75rem; color: var(--muted); }
+.fi-price { margin: 8px 0 0; font: 700 1.55rem/1.2 var(--font-body); font-variant-numeric: tabular-nums; }
+.fi-price span { font-size: 0.85rem; font-weight: 500; color: var(--muted); }
 .fi-desc { margin: 10px 0 0; font-size: 0.9rem; line-height: 1.5; color: var(--muted); }
 .fi-facts { margin: 12px 0 0; border-top: 1px solid var(--line); }
 .fi-facts div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font: 400 0.68rem/1.3 var(--font-mono); text-transform: uppercase; letter-spacing: 0.04em; }
 .fi-facts dt { color: var(--muted); }
 .fi-facts dd { margin: 0; text-align: right; }
-.cart-ctl.fi-ctl { margin: 14px 0 0; }
-.fi-ctl .cart-add, .fi-ctl .cart-add:hover { width: 100%; min-height: 50px; background: var(--ink); color: #fff; font-size: 0.76rem; letter-spacing: 0.1em; }
-.fi-ctl .cart-step { width: 100%; justify-content: space-between; border-color: var(--ink); }
-.fi-ctl .cs-btn { min-width: 56px; min-height: 48px; }
 .fi-ask { display: grid; justify-items: center; margin-top: 8px; }
 .ar-title { margin: 0; font: italic 500 1.6rem/1.1 var(--font-display); }
 .ar-sub { margin: 4px 0 10px; font: 400 0.64rem/1.4 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
@@ -962,3 +958,17 @@ video.look-img { object-fit: cover; background: var(--photo-bg); }
   .is-float .top-cart { width: auto; height: 42px; min-height: 42px; }
 }
 .head .search input:placeholder-shown::-webkit-search-cancel-button { display: none; }
+
+/* «Agregar al pedido» flota abajo en la ficha, solo del tamaño de sus palabras. El menta es solo para agregar y enviar el pedido. */
+:root { --pedir: #34D2B1; --pedir-ink: #161616; }
+.cart-ctl.fi-ctl { position: sticky; bottom: 0; z-index: 3; flex-direction: column; flex-wrap: nowrap; gap: 6px; margin: 16px 0 0; pointer-events: none; }
+.fi-ctl > * { pointer-events: auto; }
+.fi-ctl .cart-add, .fi-ctl .cart-add:hover { width: auto; min-height: 48px; padding: 0 24px; border: 0; border-radius: 999px; background: var(--pedir); color: var(--pedir-ink);
+  font: 700 1rem/1 var(--font-body); letter-spacing: 0; text-transform: none; box-shadow: 0 8px 22px rgba(15, 26, 34, 0.28); }
+.fi-ctl .cart-step { width: auto; border: 0; border-radius: 999px; background: var(--pedir); box-shadow: 0 8px 22px rgba(15, 26, 34, 0.28); }
+.fi-ctl .cs-btn, .fi-ctl .cs-btn:hover:not([disabled]) { min-width: 56px; min-height: 48px; background: none; color: var(--pedir-ink); font-size: 1.4rem; }
+.fi-ctl .cs-qty { color: var(--pedir-ink); font-size: 1.1rem; font-weight: 700; }
+.fi-ctl .cart-max { order: -1; padding: 4px 10px; border-radius: 999px; background: #fff; color: var(--ink); box-shadow: 0 2px 8px rgba(15, 26, 34, 0.18); }
+.cart-wa, .cart-wa:hover { background: var(--pedir); border-color: var(--pedir); color: var(--pedir-ink); }
+/* Teléfonos estrechos: que «Buscar» quepa entero en la pestaña flotante. */
+@media (max-width: 374px) { .is-float .wordmark { font-size: 1.5rem; } .is-float:not(.is-typing) .head .search input { padding: 0 2px 0 27px; } }

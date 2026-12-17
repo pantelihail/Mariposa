@@ -914,7 +914,7 @@
     if (p.code) fact('Código', p.code);
     card.appendChild(facts);
     var ctl = cartControl(p);
-    if (ctl) { ctl.classList.add('fi-ctl'); ctl._refs.add.textContent = 'Agregar al pedido'; card.appendChild(ctl); }
+    if (ctl) { ctl.classList.add('fi-ctl'); ctl._refs.add.textContent = 'Agregar al pedido'; }
     var ask = waChooser({
       label: 'Consultar por WhatsApp', caption: 'Por WhatsApp, escribir al:',
       message: 'Hola, me interesa: ' + p.name + (isPack(p) ? ', juego de ' + p.pack : '') + (p.code ? ' (' + p.code + ')' : ''),
@@ -926,6 +926,7 @@
     share.appendChild(document.createTextNode('Compartir'));
     share.addEventListener('click', function () { shareProduct(p); });
     card.appendChild(share);
+    if (ctl) card.appendChild(ctl);   // al final: flota abajo mientras se mira la ficha
   }
   // Compartir un producto: el enlace abre la tienda con su ficha abierta.
   function productLink(p) { return location.origin + location.pathname + '#p-' + encodeURIComponent(p.code || p.id); }
