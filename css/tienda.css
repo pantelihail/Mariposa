@@ -959,8 +959,8 @@ video.look-img { object-fit: cover; background: var(--photo-bg); }
 }
 .head .search input:placeholder-shown::-webkit-search-cancel-button { display: none; }
 
-/* «Agregar al pedido» flota abajo en la ficha, solo del tamaño de sus palabras. El menta es solo para agregar y enviar el pedido. */
-:root { --pedir: #34D2B1; --pedir-ink: #161616; }
+/* «Agregar al pedido» flota abajo en la ficha, solo del tamaño de sus palabras. El azul del logo queda para lo que se toca. */
+:root { --pedir: #A8CDEA; --pedir-ink: #1E2023; }
 .cart-ctl.fi-ctl { position: sticky; bottom: 0; z-index: 3; flex-direction: column; flex-wrap: nowrap; gap: 6px; margin: 16px 0 0; pointer-events: none; }
 .fi-ctl > * { pointer-events: auto; }
 .fi-ctl .cart-add, .fi-ctl .cart-add:hover { width: auto; min-height: 48px; padding: 0 24px; border: 0; border-radius: 999px; background: var(--pedir); color: var(--pedir-ink);
@@ -972,3 +972,26 @@ video.look-img { object-fit: cover; background: var(--photo-bg); }
 .cart-wa, .cart-wa:hover { background: var(--pedir); border-color: var(--pedir); color: var(--pedir-ink); }
 /* Teléfonos estrechos: que «Buscar» quepa entero en la pestaña flotante. */
 @media (max-width: 374px) { .is-float .wordmark { font-size: 1.5rem; } .is-float:not(.is-typing) .head .search input { padding: 0 2px 0 27px; } }
+
+/* ===== Paleta carbón, pizarra y azul del logo sobre fondo blanco (17-dic-2026) ===== */
+:root[data-palette="hielo"] {
+  --carbon: #1E2023; --pizarra: #4A5058; --marca: var(--pedir);
+  --ink: var(--carbon); --muted: var(--pizarra); --line: #DCE0E3; --accent: var(--carbon); --cta: var(--pedir); --cta-ink: var(--pedir-ink);
+  --t-cocina: var(--pizarra); --t-hogar: var(--pizarra); --t-ferreteria: var(--pizarra); --t-otros: var(--pizarra); --t-arena: var(--pizarra); --t-rosa: var(--pizarra);
+}
+:root[data-palette="hielo"] .head { --hero-bg: var(--carbon); --hero-mark: var(--marca); --hero-soft: var(--pizarra); }
+:root[data-palette="hielo"] .brand svg g:last-child { stroke: var(--carbon); fill: #FFFFFF; }
+:root[data-palette="hielo"].is-home .cat-btn { border-color: var(--pizarra); color: #fff; }
+.is-home .cat-btn svg { color: var(--pedir); }
+.is-home .cat-btn .n { color: #D5DADE; }
+.is-cat .cat-btn[aria-pressed="true"] { background: var(--carbon, #1E2023); color: var(--pedir); }
+.is-cat .sub-btn[aria-pressed="true"] { box-shadow: inset 0 -2px 0 var(--pedir); }
+.looks-bars i.on { background: var(--pedir); }
+.spot.on .spot-dot { background: var(--pedir); color: var(--pedir-ink); }
+.look-cta, .look-cta:hover, .look-cta:active { background: var(--pizarra, #4A5058); border-color: var(--pizarra, #4A5058); color: #fff; }
+.look-go, .ar-add, .step-n, :root:not([data-palette="monarca"]) .step-n { background: var(--pedir); color: var(--pedir-ink); }
+.pin-price { color: var(--ink); }
+.pin-add.on { background: var(--pedir); color: var(--pedir-ink); }
+button.to-top { background: var(--pizarra, #4A5058); }
+.cartbar-btn, .cartbar-btn:hover { background: var(--carbon, #1E2023); color: #fff; }
+.cartbar-btn .cb-n { background: var(--pedir); color: var(--pedir-ink); }
