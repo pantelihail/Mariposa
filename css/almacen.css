@@ -285,3 +285,16 @@ button.athumb { padding: 0; border: 0; cursor: zoom-in; font: inherit; }
 #panel-inv .chiprow { overflow: visible; }
 #panel-inv .chiprow .chips { flex-wrap: wrap; gap: 6px; }
 .subrow .chip { padding-inline: 10px; }
+
+/* ---------- Vales del almacén ---------- */
+.slip-how { background: var(--accent-soft); color: var(--ink); }
+.slip-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
+.slip-card { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.slip-card .btn { align-self: flex-start; margin-top: auto; min-height: 44px; }
+.slip-card.is-done { opacity: 0.75; }
+.slip-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.slip-no { font-size: 1.3rem; line-height: 1.2; }
+.slip-when { flex-basis: 100%; font-size: 0.84rem; }
+.slip-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.slip-lines strong { display: block; font-size: 1.1rem; }
+.slip-lines span { font-size: 0.84rem; }

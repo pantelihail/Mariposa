@@ -26,7 +26,7 @@
     return isFinite(v) && v < 1e9 ? v : null;
   }
 
-  // opts: { api, sale, settings, onDone(res, info) }   info = { mode, total }
+  // opts: { api, sale, settings, packOf(productId), onDone(res, info) }   info = { mode, total }
   function open(opts) {
     var api = opts.api, sale = opts.sale, settings = opts.settings || {};
     var lines = (sale.items || []).filter(function (i) { return i.id != null && M.returnable(i) > 0; });
@@ -47,7 +47,7 @@
     }
 
     var list = el('div', 'dv-lines');
-    var qtyEls = {}, minusEls = {}, plusEls = {};
+    var qtyEls = {}, minusEls = {}, plusEls = {}, packEls = {};
     lines.forEach(function (i) {
       qtys[i.id] = 0;
       var can = M.returnable(i);
@@ -63,6 +63,14 @@
       pl.addEventListener('click', function () { set(i, qtys[i.id] + 1, can); });
       step.appendChild(mn); step.appendChild(qn); step.appendChild(pl);
       row.appendChild(info); row.appendChild(step); list.appendChild(row);
+      // Si se vende por juegos, se devuelve el juego entero con un toque.
+      var pack = opts.packOf ? opts.packOf(i.productId) | 0 : 0;
+      if (pack > 1 && can >= pack) {
+        var jb = el('button', 'btn btn-sm dv-pack', '+ 1 juego de ' + pack); jb.type = 'button';
+        jb.setAttribute('aria-label', 'Devolver un juego de ' + pack + ' de ' + i.name);
+        jb.addEventListener('click', function () { if (qtys[i.id] + pack <= can) set(i, qtys[i.id] + pack, can); });
+        info.appendChild(jb); packEls[i.id] = { btn: jb, n: pack };
+      }
       qtyEls[i.id] = qn; minusEls[i.id] = mn; plusEls[i.id] = pl;
     });
     form.appendChild(list);
@@ -115,7 +123,7 @@
 
     function chosenTotal() {
       var t = 0;
-      lines.forEach(function (i) { t += qtys[i.id] * i.unitPrice; });
+      lines.forEach(function (i) { t += M.lineAmt(qtys[i.id], i.unitPrice); });
       return round2(t);
     }
     function chosenUnits() { var n = 0; lines.forEach(function (i) { n += qtys[i.id]; }); return n; }
@@ -138,6 +146,7 @@
       qtys[i.id] = q;
       qtyEls[i.id].textContent = String(q);
       minusEls[i.id].disabled = q <= 0; plusEls[i.id].disabled = q >= max;
+      if (packEls[i.id]) packEls[i.id].btn.disabled = q + packEls[i.id].n > max;
       err.hidden = true;
       suggest(); draw();
     }
@@ -162,7 +171,10 @@
       }
       busy = true; go.disabled = true; go.textContent = 'Registrando…';
       var total = chosenTotal();
-      api.returnItems({ id: rid, saleId: sale.id, items: items, mode: mode, refund: refund, reason: reason.value.trim(), restock: rs.value !== 'no' }).then(function (res) {
+      // Dentro de una promesa: si algo falla de golpe, sale el aviso y el botón no se queda en «Registrando…».
+      Promise.resolve().then(function () {
+        return api.returnItems({ id: rid, saleId: sale.id, items: items, mode: mode, refund: refund, reason: reason.value.trim(), restock: rs.value !== 'no' });
+      }).then(function (res) {
         busy = false;
         UI.modal.close();
         if (opts.onDone) opts.onDone(res, { mode: mode, total: res.total != null ? res.total : total });

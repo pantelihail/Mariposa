@@ -29,6 +29,8 @@
     invalid_qty: 'La cantidad no es válida.',
     invalid_payment: 'Revisa la forma de pago y el monto.',
     invalid: 'Revisa los datos: hay un valor que no es válido.',
+    sale_closed: 'Ya se hizo el cierre de ese día: esta venta solo la puede cambiar el dueño.',
+    sale_delivered: 'Esa mercancía ya salió del almacén con su vale: solo el dueño puede anular la venta.',
     sale_voided: 'Esa venta está anulada: ya no se puede devolver nada de ella.',
     over_returned: 'No se puede devolver más de lo que se vendió.',
     duplicate: 'Ya existe uno igual (por ejemplo, el código se repite).',
@@ -45,7 +47,7 @@
   var SERVER_MESSAGES = {
     insufficient_stock: 'insufficient_stock', note_required: 'note_required', invalid_qty: 'invalid_qty',
     invalid_items: 'invalid', invalid_return: 'invalid', invalid_mode: 'invalid', invalid_period: 'invalid', invalid_counted: 'invalid',
-    sale_voided: 'sale_voided', item_not_found: 'not_found', return_id_in_use: 'duplicate', count_id_in_use: 'duplicate',
+    sale_voided: 'sale_voided', sale_delivered: 'sale_delivered', sale_closed: 'sale_closed', item_not_found: 'not_found', return_id_in_use: 'duplicate', count_id_in_use: 'duplicate',
     invalid_payment: 'invalid_payment', invalid_location: 'invalid', invalid_role: 'invalid_role', invalid_sale_id: 'invalid',
     product_not_found: 'not_found', sale_not_found: 'not_found', sale_id_in_use: 'duplicate',
     user_not_found: 'user_not_found', already_owner: 'already_owner', owner_exists: 'invalid',
@@ -228,6 +230,12 @@
     return m.label + (amount == null ? '' : ' · ' + Mariposa.money(amount) + ' ' + m.cur);
   };
   function round2(n) { return Math.round(n * 100) / 100; }
+  // Importe de un renglón. Quita los centavos que salen solo por dividir el precio del juego entre sus
+  // unidades (6 × 1,333.33 = 8,000.00). Misma regla que line_total en la base de datos.
+  Mariposa.lineAmt = function (qty, price) {
+    var t = qty * price, r = Math.round(t);
+    return Math.abs(price - Math.round(price)) > 1e-9 && qty > 1 && Math.abs(t - r) <= 0.005 * qty + 1e-9 ? r : round2(t);
+  };
   // Moneda de los precios de la lista: 'USD', 'MN' o '' (sin definir).
   Mariposa.baseCur = function (settings) {
     var b = settings && settings.baseCurrency;
@@ -316,7 +324,7 @@
     (sales || []).forEach(function (s) {
       if (s.voidedAt) return;
       (s.items || []).forEach(function (i) {
-        var rev = ((i.qty | 0) - (i.returned | 0)) * (Number(i.unitPrice) || 0);
+        var rev = Mariposa.lineAmt((i.qty | 0) - (i.returned | 0), Number(i.unitPrice) || 0);
         if (i.unitCost == null) { revUnknown += rev; unknownUnits += Math.max(0, (i.qty | 0) - (i.returned | 0)); return; }
         revKnown += rev;
         cost += ((i.qty | 0) - (i.restocked | 0)) * Number(i.unitCost);
@@ -343,6 +351,7 @@
       price: Number(r.price), desc: r.description || '',
       photoPath: r.photo || '', photo: photoUrl(r.photo),
       visible: r.visible !== false, store: r.stock_store | 0, warehouse: r.stock_warehouse | 0,
+      samples: r.samples | 0,                        // muestras en la tienda: no se venden ni cuentan como existencia
       pack: r.page_pack > 1 ? r.page_pack | 0 : 1,   // en la página se ofrece por juegos de N (aquí todo sigue por unidad)
       counted: r.counted !== false, updatedAt: r.updated_at, createdAt: r.created_at || '',
       photosPaths: Array.isArray(r.photos) ? r.photos : [], photos: (Array.isArray(r.photos) ? r.photos : []).map(photoUrl)
@@ -392,11 +401,12 @@
       // El costo solo llega si quien pregunta es la dueña (la base de datos no se lo da a nadie más).
       var c = Array.isArray(i.sale_item_costs) ? i.sale_item_costs[0] : i.sale_item_costs;
       return { id: i.id, productId: i.product_id, name: i.name, code: i.code || '', qty: i.qty, unitPrice: Number(i.unit_price), deducted: i.deducted | 0,
+               wh: i.from_warehouse | 0,               // cuántas salieron del almacén (el resto, de la tienda)
                returned: i.returned | 0, restocked: i.restocked | 0, unitCost: c && c.unit_cost != null ? Number(c.unit_cost) : null, owner: c && c.owner ? c.owner : null };
     });
     var returns = (r.sale_returns || []).slice().sort(function (a, b) { return new Date(a.created_at) - new Date(b.created_at); }).map(retFromRow);
     return {
-      id: r.id, soldAt: r.sold_at, createdAt: r.created_at, seller: r.seller || '', total: Number(r.total),
+      id: r.id, number: r.number || null, needsSlip: !!r.needs_slip, deliveredAt: r.delivered_at || null, soldAt: r.sold_at, createdAt: r.created_at, seller: r.seller || '', total: Number(r.total),
       note: r.note || '', hasShortage: !!r.has_shortage, voidedAt: r.voided_at || null, voidReason: r.void_reason || '', items: items,
       payments: Mariposa.normPayments({ payments: Array.isArray(r.payments) ? r.payments : [] }), returns: returns
     };
@@ -439,6 +449,7 @@
   function saleResult(d) {
     return {
       saleId: d.sale_id, duplicate: !!d.duplicate, total: Number(d.total), hasShortage: !!d.has_shortage,
+      number: d.number || null, needsSlip: !!d.needs_slip,
       items: (d.items || []).map(function (i) {
         return { productId: i.product_id, qty: i.qty, deducted: i.deducted, shortage: i.shortage, store: i.stock_store, warehouse: i.stock_warehouse };
       })
@@ -641,7 +652,11 @@
       registerSale: function (sale) {
         return rpc('register_sale', {
           p_sale_id: sale.id,
-          p_items: sale.items.map(function (i) { return { product_id: i.productId, qty: i.qty }; }),
+          p_items: sale.items.map(function (i) {
+            var o = { product_id: i.productId, qty: i.qty };
+            if (i.wh != null) o.from_warehouse = i.wh;      // sin esto, el servidor toma primero lo de la tienda
+            return o;
+          }),
           p_note: sale.note || '',
           p_sold_at: sale.soldAt || null,
           p_payments: Mariposa.normPayments(sale)
@@ -662,6 +677,15 @@
           return run(build('*, sale_items(*)')).then(shape);
         });
       },
+      // Ventas de los vendedores con mercancía del almacén: para compararlas con los vales.
+      listSlips: function () {
+        function base() { return sb.from('sales').select('*, sale_items(*)').eq('needs_slip', true).order('sold_at', { ascending: false }); }
+        return Promise.all([
+          run(base().is('delivered_at', null).limit(500)),
+          run(base().gte('delivered_at', new Date(Date.now() - 3 * 86400000).toISOString()).limit(100))
+        ]).then(function (r) { return { pending: (r[0] || []).map(saleFromRow), done: (r[1] || []).map(saleFromRow) }; });
+      },
+      markDelivered: function (id, done) { return rpc('mark_delivered', { p_sale_id: id, p_done: done !== false }); },
       voidSale: function (id, reason) { return rpc('void_sale', { p_sale_id: id, p_reason: reason || '' }); },
       // Devolución o cambio de uno o varios productos de una venta.
       // r: { id, saleId, items: [{itemId, qty}], mode: 'refund'|'exchange', refund: [{method, amount}], reason, restock }
@@ -725,6 +749,7 @@
           description: p.desc || '', photo: p.photoPath || null, visible: p.visible !== false
         };
         if (p.pack) row.page_pack = p.pack;
+        if (p.samples != null) row.samples = p.samples | 0;
         if (Array.isArray(p.photosPaths)) row.photos = p.photosPaths.slice(0, 6);   // fotos extra
         if (p.id) return run(sb.from('products').update(row).eq('id', p.id).select().single()).then(prodFromRow);
         row.stock_store = p.store | 0; row.stock_warehouse = p.warehouse | 0;

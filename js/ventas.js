@@ -2,6 +2,8 @@
    MARIPOSA · VENTAS (la usa el trabajador de la tienda)
 
    - Ve los productos con "En tienda" y "En almacén" (solo lectura).
+   - Cada venta dice cuánto sale de la tienda y cuánto del almacén. Lo del almacén lleva un vale
+     de papel con el número de la venta (menos cuando vende el dueño).
    - Registra ventas. El precio siempre es el de la lista.
    - Si se cae el internet, las ventas se guardan en el teléfono y se
      envían solas al volver la conexión. No se pierde ninguna.
@@ -23,8 +25,10 @@
   var fromCache = false, fetchedAt = 0, catalogLoaded = false, loadingCatalog = false, catalogError = '', catalogSig = '';
   var view = { tab: 'vender', cat: 'all', sub: 'all', q: '' };
   var ticket = {}, order = [];
+  var fromWh = {};            // de lo que lleva cada producto, cuántas salen del almacén (el resto, de la tienda)
   var credit = 0;             // crédito de un cambio en curso (valor de lo que el cliente devolvió), en la moneda de la lista
   var queue = [];
+  var closedAt = '';          // cuándo se guardó el último cierre de hoy: las ventas de antes ya no se tocan
   var todaySales = null, todayError = '', todayLoading = false, todayDirty = false, todayKey = '';
   var syncing = false, authProblem = false;
   var pollTimer = null, offOnline = null, sheet = null;
@@ -43,16 +47,20 @@
     if (fixed) saveQueue();
   }
   var draftSentId = '';  // id de la venta que se está enviando (su ticket ya no debe volver a mostrarse)
-  function saveDraft() { M.store.set(key('draft'), { ticket: ticket, order: order, credit: credit, sentId: draftSentId }); }
+  function saveDraft() { M.store.set(key('draft'), { ticket: ticket, fromWh: fromWh, order: order, credit: credit, sentId: draftSentId }); }
   function loadDraft() {
     var d = M.store.get(key('draft'));
     // Ese ticket ya se cobró y quedó guardado en la cola: no se vuelve a mostrar.
-    if (d && d.sentId) { ticket = {}; order = []; credit = 0; saveDraft(); return; }
-    ticket = {}; order = []; credit = d && typeof d.credit === 'number' && d.credit > 0 && d.credit < 1e9 ? round2(d.credit) : 0;
+    if (d && d.sentId) { ticket = {}; fromWh = {}; order = []; credit = 0; saveDraft(); return; }
+    ticket = {}; fromWh = {}; order = []; credit = d && typeof d.credit === 'number' && d.credit > 0 && d.credit < 1e9 ? round2(d.credit) : 0;
     if (d && d.ticket && Array.isArray(d.order)) {
       d.order.forEach(function (id) {
         var q = d.ticket[id];
-        if (typeof id === 'string' && typeof q === 'number' && q >= 1 && q <= 100000 && order.indexOf(id) === -1) { ticket[id] = Math.floor(q); order.push(id); }
+        if (typeof id === 'string' && typeof q === 'number' && q >= 1 && q <= 100000 && order.indexOf(id) === -1) {
+          ticket[id] = Math.floor(q); order.push(id);
+          var w = d.fromWh && d.fromWh[id];
+          if (typeof w === 'number' && w >= 0 && w <= q) fromWh[id] = Math.floor(w);
+        }
       });
     }
   }
@@ -71,7 +79,7 @@
   function ticketCount() { var n = 0; order.forEach(function (id) { n += ticket[id]; }); return n; }
   function ticketTotal() {
     var t = 0;
-    order.forEach(function (id) { var p = byId[id]; if (p) t += ticket[id] * p.price; });
+    order.forEach(function (id) { var p = byId[id]; if (p) t += M.lineAmt(ticket[id], p.price); });
     return round2(t);
   }
   // Lo que se cobra de verdad: el total menos el crédito del cambio (nunca menos de cero).
@@ -101,15 +109,47 @@
   }
   // Muestra las cantidades del servidor menos lo que está pendiente de enviar.
   function rebuildProducts() {
-    var pend = {};
-    pendingList().forEach(function (q) { q.items.forEach(function (i) { pend[i.productId] = (pend[i.productId] || 0) + i.qty; }); });
+    var pend = {}, pendWh = {};
+    pendingList().forEach(function (q) { q.items.forEach(function (i) {
+      var w = i.wh | 0;
+      pend[i.productId] = (pend[i.productId] || 0) + i.qty - w; pendWh[i.productId] = (pendWh[i.productId] || 0) + w;
+    }); });
     products = rawProducts.map(function (p) {
       var o = {}; for (var k in p) o[k] = p[k];
       o.store = Math.max(0, p.store - (pend[p.id] || 0));
+      o.warehouse = Math.max(0, p.warehouse - (pendWh[p.id] || 0));
       return o;
     });
     byId = {}; products.forEach(function (p) { byId[p.id] = p; });
+    order.forEach(fixWh);
   }
+
+  /* ------------------------------------------------------------------
+     De dónde sale: tienda o almacén
+     ------------------------------------------------------------------ */
+  function isOwner() { return !!session && session.role === 'owner'; }   // el dueño vende sin vale
+  function avail(p) { return noCount(p) ? 100000 : p.store + p.warehouse; }
+  // Reparto que se propone: primero lo de la tienda y lo que falte, del almacén.
+  function suggestWh(p, q) { return noCount(p) ? 0 : Math.min(p.warehouse, Math.max(0, q - p.store)); }
+  // Deja el reparto dentro de lo que hay en cada lado, sin cambiar el total.
+  function clampWh(p, q, w) {
+    w = Math.max(0, Math.min(w, q));
+    if (noCount(p)) return w;
+    w = Math.max(w, q - p.store);
+    return Math.max(0, Math.min(w, p.warehouse, q));
+  }
+  function fixWh(id) {
+    var p = byId[id]; if (!p || !ticket[id]) return;
+    fromWh[id] = fromWh[id] == null ? suggestWh(p, ticket[id]) : clampWh(p, ticket[id], fromWh[id]);
+  }
+  function whereText(q, w) {
+    if (!w) return 'De la tienda: ' + q;
+    if (w === q) return 'Del almacén: ' + w;
+    return 'De la tienda: ' + (q - w) + ' · Del almacén: ' + w;
+  }
+  function stockText(p) { return 'En tienda ' + p.store + ' · En almacén ' + p.warehouse; }
+  function tooMany(p, q) { return !noCount(p) && q > avail(p); }
+  function overText(p) { return avail(p) === 0 ? 'No queda ninguno, ni en la tienda ni en el almacén' : 'Solo hay ' + avail(p) + ' entre tienda y almacén'; }
 
   /* ------------------------------------------------------------------
      Estructura de la pantalla
@@ -325,7 +365,7 @@
     function show() {
       img.src = pics[i];
       cap.textContent = p.name;
-      sub.textContent = [p.code, p.price > 0 ? fmt(p.price) : 'Sin precio', noCount(p) ? '' : 'En tienda ' + p.store,
+      sub.textContent = [p.code, p.price > 0 ? fmt(p.price) : 'Sin precio', noCount(p) ? '' : stockText(p),
         pics.length > 1 ? 'Foto ' + (i + 1) + ' de ' + pics.length : ''].filter(Boolean).join('  ·  ');
     }
     function go(d) { i = (i + d + pics.length) % pics.length; show(); }
@@ -363,7 +403,7 @@
 
   function buildRow(p) {
     var qty = ticket[p.id] || 0;
-    var li = el('li', 'prow' + (qty ? ' in' : '') + (p.store === 0 && !noCount(p) ? ' nostock' : ''));
+    var li = el('li', 'prow' + (qty ? ' in' : '') + (avail(p) === 0 ? ' nostock' : ''));
     li.setAttribute('data-id', p.id);
     var btn = el('button', 'prod'); btn.type = 'button';
     btn.setAttribute('aria-label', 'Agregar ' + p.name + ' a la venta' + (qty ? '. Ya lleva ' + qty : ''));
@@ -382,9 +422,10 @@
       meta.appendChild(el('span', 'pill pill-store num' + (p.store === 0 ? ' none' : p.store <= 2 ? ' low' : ''), 'En tienda ' + p.store));
       meta.appendChild(el('span', 'pill-wh num', 'En almacén ' + p.warehouse));
     }
+    if (p.samples) meta.appendChild(el('span', 'pill-wh num', 'Muestra ' + p.samples));
     if (p.code) meta.appendChild(el('span', 'prod-code', p.code));
     body.appendChild(meta);
-    if (p.store === 0 && !noCount(p)) body.appendChild(el('span', 'prod-warn', 'Sin existencia en tienda'));
+    if (avail(p) === 0) body.appendChild(el('span', 'prod-warn', 'Agotado'));
     btn.appendChild(body);
     btn.addEventListener('click', function () { openQty(p.id); });
     li.appendChild(btn);
@@ -444,9 +485,11 @@
   /* ------------------------------------------------------------------
      Ticket
      ------------------------------------------------------------------ */
-  function addQty(id, n) {
+  function addQty(id, n, w) {
     if (!byId[id] || !(n >= 1)) return;
     ticket[id] = Math.min((ticket[id] || 0) + n, 100000);
+    if (w != null) fromWh[id] = w;
+    fixWh(id);
     if (order.indexOf(id) === -1) order.push(id);
     afterTicketChange(id);
     say(byId[id].name + ': ' + ticket[id] + ' en la venta');
@@ -478,8 +521,9 @@
     head.appendChild(photoBtn(p, 'line-ph q-ph'));
     var hi = el('div', 'qhead-info');
     hi.appendChild(el('div', 'line-name', p.name));
-    hi.appendChild(el('div', 'line-sub num', fmt(p.price) + ' la unidad' + (pack > 1 ? ' · juego de ' + pack + ': ' + fmt(round2(p.price * pack)) : '')));
-    if (!noCount(p)) hi.appendChild(el('div', 'line-sub num', 'En tienda ' + p.store + (pack > 1 && p.store >= pack ? ' (' + Math.floor(p.store / pack) + ' juegos)' : '')));
+    hi.appendChild(el('div', 'line-sub num', fmt(p.price) + ' la unidad' + (pack > 1 ? ' · juego de ' + pack + ': ' + fmt(M.lineAmt(pack, p.price)) : '')));
+    if (!noCount(p)) hi.appendChild(el('div', 'line-sub num', stockText(p)));
+    if (p.samples) hi.appendChild(el('div', 'line-sub num', 'Muestra en la tienda: ' + p.samples + ' (no se vende)'));
     head.appendChild(hi);
     box.appendChild(head);
 
@@ -505,6 +549,30 @@
 
     var result = el('p', 'qresult num'); box.appendChild(result);
     var note = el('p', 'hint qnote'); box.appendChild(note);
+
+    // ¿De dónde sale? Las dos casillas siempre suman lo que lleva el cliente.
+    // all: pidió que todo salga del almacén, y se respeta aunque cambie la cantidad.
+    var src = { wh: fromWh[id] || 0, all: have > 0 && fromWh[id] === have, last: mode === 'set' ? have : -1 };
+    var srcBox = el('div', 'qsrc'); srcBox.setAttribute('role', 'group'); srcBox.setAttribute('aria-label', '¿De dónde sale?');
+    srcBox.appendChild(el('p', 'qsrc-title', '¿De dónde sale?'));
+    function srcRow(name, hint) {
+      var r = el('label', 'qsrc-row'), t = el('span', 'qsrc-name', name);
+      t.appendChild(el('span', 'qsrc-have num', hint));
+      var i = el('input', 'qsrc-in num'); i.type = 'text'; i.inputMode = 'numeric'; i.autocomplete = 'off';
+      i.addEventListener('focus', function () { i.select(); });
+      i.addEventListener('blur', function () { draw(); });
+      i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); done(); } });
+      r.appendChild(t); r.appendChild(i); srcBox.appendChild(r); return i;
+    }
+    var inS = srcRow('De la tienda', noCount(p) ? '' : 'hay ' + p.store);
+    var inW = srcRow('Del almacén', noCount(p) ? '' : 'hay ' + p.warehouse);
+    function typed(i) { var v = String(i.value).replace(/\D/g, ''); return v === '' ? 0 : Math.min(Number(v), 100000); }
+    inS.addEventListener('input', function () { src.wh = totalNow() - typed(inS); src.all = src.wh === totalNow(); draw(inS); });
+    inW.addEventListener('input', function () { src.wh = typed(inW); src.all = src.wh === totalNow(); draw(inW); });
+    var srcAll = el('button', 'link-btn qsrc-all', 'Todo del almacén'); srcAll.type = 'button';
+    srcAll.addEventListener('click', function () { src.wh = totalNow(); src.all = true; draw(); });
+    srcBox.appendChild(srcAll);
+    box.appendChild(srcBox);
     var warnP = el('p', 'callout'); warnP.hidden = true; box.appendChild(warnP);
 
     var acts = el('div', 'qacts');
@@ -515,19 +583,31 @@
 
     function readN() { var v = String(inp.value).replace(/\D/g, ''); return v === '' ? 0 : Math.min(Number(v), 100000); }
     function units() { return st.n * (st.unit === 'pack' ? pack : 1); }
-    function draw() {
+    function totalNow() { return mode === 'set' ? units() : have + units(); }
+    function draw(typing) {       // typing: la casilla que se está escribiendo (no se le cambia el texto)
       if (seg) Object.keys(segBtns).forEach(function (k) { segBtns[k].setAttribute('aria-pressed', String(st.unit === k)); });
       if (document.activeElement !== inp || readN() !== st.n) inp.value = st.n ? String(st.n) : '';
       unitLbl.textContent = st.unit === 'pack' ? (st.n === 1 ? 'juego' : 'juegos') : (st.n === 1 ? 'unidad' : 'unidades');
       minus.disabled = st.n <= 1;
       var u = units();
-      result.textContent = u ? (st.unit === 'pack' ? '= ' + plural(u, 'unidad', 'unidades') + ' · ' : '') + fmt(round2(u * p.price)) : 'Escribe cuántos lleva';
+      result.textContent = u ? (st.unit === 'pack' ? '= ' + plural(u, 'unidad', 'unidades') + ' · ' : '') + fmt(M.lineAmt(u, p.price)) : 'Escribe cuántos lleva';
       note.hidden = !(mode === 'add' && have);
       note.textContent = 'Ya lleva ' + have + ' en esta venta. Se suman y quedarían ' + (have + u) + '.';
       var total = mode === 'set' ? u : have + u;
-      warnP.hidden = noCount(p) || total <= p.store;
-      warnP.textContent = p.store === 0 ? 'Según el sistema no hay en tienda. Se puede vender igual, pero avisa al dueño.' : 'Según el sistema solo hay ' + p.store + ' en tienda. Se puede vender igual, pero avisa al dueño.';
-      ok.disabled = !u;
+      if (total !== src.last) src.wh = src.all ? clampWh(p, total, total) : suggestWh(p, total);
+      else if (!typing) src.wh = clampWh(p, total, src.wh);
+      src.last = total;
+      var s = total - src.wh, bad = '';
+      if (inS !== typing) inS.value = String(Math.max(0, s));
+      if (inW !== typing) inW.value = String(Math.max(0, src.wh));
+      if (tooMany(p, total)) bad = overText(p) + '. No se puede vender más de lo que hay.';
+      else if (src.wh < 0 || s < 0) bad = 'Entre la tienda y el almacén tienen que sumar ' + total + '.';
+      else if (!noCount(p) && src.wh > p.warehouse) bad = 'En el almacén solo hay ' + p.warehouse + '.';
+      else if (!noCount(p) && s > p.store) bad = 'En la tienda solo hay ' + p.store + '. Pon el resto en «Del almacén».';
+      srcBox.hidden = !u || tooMany(p, total);
+      srcAll.hidden = src.wh === total || (!noCount(p) && p.warehouse < total);
+      warnP.hidden = !bad; warnP.textContent = bad;
+      ok.disabled = !u || !!bad;
     }
     inp.addEventListener('input', function () { st.n = readN(); draw(); });
     inp.addEventListener('keydown', function (e) {
@@ -540,8 +620,10 @@
     cancel.addEventListener('click', function () { UI.modal.close(); });
     function done() {
       var u = units(); if (!u) { inp.focus(); return; }
+      if (ok.disabled) return;
+      var w = src.wh;
       UI.modal.close();
-      if (mode === 'set') setQty(id, u); else addQty(id, u);
+      if (mode === 'set') setQty(id, u, w); else addQty(id, u, w);
     }
     ok.addEventListener('click', done);
 
@@ -574,7 +656,7 @@
     ui.spFoot.appendChild(go);
     ui.spClear = el('button', 'link-btn sp-clear', 'Vaciar la venta'); ui.spClear.type = 'button';
     UI.armConfirm(ui.spClear, 'Toca otra vez para vaciarla', function () {
-      var ids = order.slice(); ticket = {}; order = []; saveDraft();
+      var ids = order.slice(); ticket = {}; fromWh = {}; order = []; saveDraft();
       ids.forEach(updateRow); renderCartbar(); if (sheet) sheet.refresh();
     });
     ui.spFoot.appendChild(ui.spClear);
@@ -598,9 +680,10 @@
       info.appendChild(el('div', 'line-name', p.name));
       var ph = packHint(p, q);
       info.appendChild(el('div', 'line-sub num', q + ' × ' + fmt(p.price) + (ph ? ' · ' + ph : '')));
-      if (q > p.store && !noCount(p)) info.appendChild(el('div', 'line-warn', p.store === 0 ? 'Sin existencia en tienda' : 'Solo hay ' + p.store + ' en tienda'));
+      if (tooMany(p, q)) info.appendChild(el('div', 'line-warn', overText(p)));
+      else info.appendChild(el('div', 'line-from num', whereText(q, fromWh[id] | 0)));
       li.appendChild(info);
-      li.appendChild(el('div', 'sp-amt num', fmt(round2(q * p.price))));
+      li.appendChild(el('div', 'sp-amt num', fmt(M.lineAmt(q, p.price))));
       var step = el('div', 'step');
       function b(txt, act, label, fn) {
         var x = el('button', 'icon-btn' + (act === 'qty' ? ' step-qty' : ''), txt); x.type = 'button';
@@ -623,12 +706,20 @@
       if (f) f.focus(); else if (ui.search) ui.search.focus();
     }
   }
-  function setQty(id, q) {
-    if (q < 1) { delete ticket[id]; order = order.filter(function (x) { return x !== id; }); }
-    else ticket[id] = Math.min(q, 100000);
+  function setQty(id, q, w) {
+    var p = byId[id], old = ticket[id] || 0;
+    if (q < 1) { delete ticket[id]; delete fromWh[id]; order = order.filter(function (x) { return x !== id; }); }
+    else if (p && q > old && tooMany(p, q)) { toast(overText(p) + '.', 'bad'); return; }
+    else {
+      ticket[id] = Math.min(q, 100000);
+      // Con + y −, se suma o se quita del lado del que ya se estaba sacando.
+      if (w != null) fromWh[id] = w;
+      else if (fromWh[id] > 0) fromWh[id] = Math.max(0, fromWh[id] + (q - old));
+      fixWh(id);
+    }
     afterTicketChange(id);
   }
-  function clearTicket() { ticket = {}; order = []; credit = 0; saveDraft(); }
+  function clearTicket() { ticket = {}; fromWh = {}; order = []; credit = 0; saveDraft(); }
   function renderCredit() {
     if (!ui.credit) return;
     UI.clear(ui.credit);
@@ -794,7 +885,7 @@
 
     function drawLines() {
       UI.clear(lines);
-      var over = false;
+      var over = false, slip = false;
       order.forEach(function (id) {
         var p = byId[id]; if (!p) return;
         var q = ticket[id];
@@ -802,10 +893,11 @@
         line.appendChild(thumb(p, 'line-ph'));
         var info = el('div', 'line-info');
         info.appendChild(el('div', 'line-name', p.name));
-        info.appendChild(el('div', 'line-sub num', q + ' × ' + fmt(p.price) + ' = ' + fmt(round2(q * p.price))));
-        if (q > p.store && !noCount(p)) {
-          over = true;
-          info.appendChild(el('div', 'line-warn', p.store === 0 ? 'Sin existencia en tienda' : 'Solo hay ' + p.store + ' en tienda'));
+        info.appendChild(el('div', 'line-sub num', q + ' × ' + fmt(p.price) + ' = ' + fmt(M.lineAmt(q, p.price))));
+        if (tooMany(p, q)) { over = true; info.appendChild(el('div', 'line-warn', overText(p))); }
+        else {
+          if (fromWh[id] > 0) slip = true;
+          info.appendChild(el('div', 'line-from num', whereText(q, fromWh[id] | 0)));
         }
         var step = el('div', 'step');
         var m1 = el('button', 'icon-btn', '−'); m1.type = 'button'; m1.setAttribute('aria-label', 'Quitar uno de ' + p.name);
@@ -819,8 +911,12 @@
         line.appendChild(info); line.appendChild(step);
         lines.appendChild(line);
       });
-      warn.hidden = !over;
-      warn.textContent = 'Según el sistema, no hay suficiente en tienda para algunos productos. La venta se registra igual, pero avisa a la dueña.';
+      slip = slip && !isOwner();
+      warn.hidden = !over && !slip;
+      warn.className = 'callout' + (over ? '' : ' callout-slip');
+      warn.textContent = over ? 'Hay productos con más cantidad de la que queda. Baja la cantidad para poder registrar la venta.'
+        : 'Lleva mercancía del almacén. Al registrar te sale el número para escribir el vale.';
+      go.disabled = over || st.submitting;
     }
 
     function refresh() {
@@ -857,7 +953,7 @@
     x.addEventListener('click', close); back.addEventListener('click', close); scrim.addEventListener('click', close);
 
     function submit() {
-      if (st.submitting) return;
+      if (st.submitting || go.disabled) return;
       general.hidden = true;
       var ok = true, pays = [], firstBad = null;
       M.PAY_METHODS.forEach(function (m) {
@@ -889,7 +985,7 @@
         note: ((credit > 0 ? 'Cambio (crédito ' + fmt(Math.min(credit, ticketTotal())) + ')' + (noteIn.value.trim() ? ' · ' : '') : '') + noteIn.value.trim()).slice(0, 200),
         payments: pays,
         total: ticketTotal(),
-        items: order.map(function (id) { return { productId: id, qty: ticket[id], name: byId[id].name, unitPrice: byId[id].price }; })
+        items: order.map(function (id) { return { productId: id, qty: ticket[id], wh: fromWh[id] | 0, name: byId[id].name, code: byId[id].code, unitPrice: byId[id].price }; })
       };
       st.submitting = true; go.disabled = true; back.disabled = true; x.disabled = true; go.textContent = 'Registrando…';
 
@@ -912,8 +1008,9 @@
         applyResultItems(res.items); rebuildProducts();
         todaySales = null;
         renderAfterSale();
-        toast('Venta registrada · ' + fmt(res.total), 'ok');
-        if (res.hasShortage) shortageNotice();
+        if (!res.needsSlip) toast('Venta ' + (res.number ? 'N.º ' + res.number + ' ' : '') + 'registrada · ' + fmt(res.total), 'ok');
+        if (res.needsSlip) slipDialog({ number: res.number, soldAt: sale.soldAt, items: sale.items, hasShortage: res.hasShortage });
+        else if (res.hasShortage) shortageNotice();
         sync();
         if (view.tab === 'hoy') loadToday();
       }, function (e) {
@@ -926,6 +1023,7 @@
           st.submitting = false;
           clearTicket(); close();
           rebuildProducts(); renderAfterSale();
+          if (!isOwner() && sale.items.some(function (i) { return i.wh > 0; })) slipDialog({ id: sale.id, soldAt: sale.soldAt, items: sale.items });
           toast(code === 'auth' ? 'Tu sesión terminó. La venta quedó guardada: sal y entra otra vez para enviarla.' : 'Sin conexión: venta guardada, se enviará sola', 'bad');
           return;
         }
@@ -946,11 +1044,38 @@
   function toPayload(s) {
     return {
       id: s.id, soldAt: s.soldAt, note: s.note || '', payments: M.normPayments(s),
-      items: s.items.map(function (i) { return { productId: i.productId, qty: i.qty }; })
+      items: s.items.map(function (i) { return { productId: i.productId, qty: i.qty, wh: i.wh }; })
     };
   }
   function toast(msg, kind) { UI.toast(msg, kind); }
   function renderAfterSale() { renderBanners(); renderList(); renderCartbar(); if (view.tab === 'hoy') renderHoy(); }
+
+  // Clave corta para el vale cuando la venta se hizo sin internet y todavía no tiene número.
+  function slipKey(id) { return String(id || '').replace(/-/g, '').slice(0, 4).toUpperCase(); }
+  // El vale que el vendedor copia a mano y entrega en el almacén.
+  function slipDialog(s) {
+    var box = el('div', 'slipbox');
+    box.appendChild(el('p', 'slip-lead', (s.number && !s.id ? 'Venta registrada ✓ ' : '') + 'Copia esto en un papel y entrégalo en el almacén. Sin vale no se entrega nada.'));
+    var v = el('div', 'slip');
+    v.appendChild(el('div', 'slip-num num', s.number ? 'Venta N.º ' + s.number : 'Clave ' + slipKey(s.id)));
+    v.appendChild(el('div', 'slip-date num', M.fmtDateTime(s.soldAt)));
+    var ul = el('ul', 'slip-items');
+    s.items.forEach(function (i) {
+      if (!(i.wh > 0)) return;
+      var li = el('li'); li.appendChild(el('strong', 'num', i.wh + ' × ' + (i.code || i.name)));
+      if (i.code) li.appendChild(el('span', null, i.name));
+      ul.appendChild(li);
+    });
+    v.appendChild(ul);
+    v.appendChild(el('div', 'slip-sign', 'Tu firma'));
+    box.appendChild(v);
+    if (!s.number) box.appendChild(el('p', 'hint', 'No hay internet: escribe la clave en vez del número. La venta se envía sola cuando vuelva.'));
+    if (s.hasShortage) box.appendChild(el('p', 'callout', 'El sistema tenía menos cantidad de la que vendiste. Avisa al dueño.'));
+    var ok = el('button', 'btn btn-primary btn-block', 'Ya escribí el vale'); ok.type = 'button';
+    ok.addEventListener('click', function () { UI.modal.close(); });
+    box.appendChild(ok);
+    UI.modal.open('Vale para el almacén', box);
+  }
 
   function shortageNotice() {
     var box = el('div');
@@ -1014,8 +1139,11 @@
     if (todayLoading) { todayDirty = true; return Promise.resolve(); }   // hay una carga en curso: se repite al terminar
     todayLoading = true; todayDirty = false; todayKey = dayKeyNow();
     renderHoy();
-    return api.listSales(M.dayRange(0)).then(function (list) {
-      if (!todayDirty) { todaySales = list; todayError = ''; }
+    var dk = new Date(), day = dk.getFullYear() + '-' + ('0' + (dk.getMonth() + 1)).slice(-2) + '-' + ('0' + dk.getDate()).slice(-2);
+    var cnt = api.listCashCounts({ from: day, to: day }).then(function (l) { return l; }, function () { return null; });
+    return Promise.all([api.listSales(M.dayRange(0)), cnt]).then(function (r) {
+      if (r[1]) closedAt = r[1].reduce(function (a, c) { return c.day === day && c.at > a ? c.at : a; }, '');
+      if (!todayDirty) { todaySales = r[0]; todayError = ''; }
     }, function (e) {
       if (!todayDirty) todayError = e && e.code === 'network' ? 'Sin conexión: no se pueden ver las ventas ya enviadas.' : M.errorText(e);
     }).then(function () {
@@ -1034,6 +1162,9 @@
              payments: M.normPayments(q), voidedAt: null, hasShortage: false };
   }
 
+  // El vendedor no puede tocar una venta hecha antes del cierre (el servidor también lo impide).
+  function isClosed(s) { return !isOwner() && !s.local && !!closedAt && new Date(s.createdAt) <= new Date(closedAt); }
+
   function openCierre(all) {
     var pend = all.filter(function (s) { return s.local && s.state === 'pending'; }).length;
     var prob = all.filter(function (s) { return s.state === 'problem'; }).length;
@@ -1049,7 +1180,8 @@
     var unsent = all.filter(function (s) { return s.local; }).length;
     Cierre.open({
       sales: list, settings: settings, label: label, note: note.trim(), fileDate: day,
-      cuadre: { api: api, day: day, from: rng.from, to: rng.to, pending: unsent, seller: session ? session.name : '' }
+      cuadre: { api: api, day: day, from: rng.from, to: rng.to, pending: unsent, seller: session ? session.name : '', locks: !isOwner(),
+                onSaved: function () { loadToday(); } }
     });
   }
 
@@ -1071,7 +1203,7 @@
     var tiles = [['Ventas', String(counted.length)], [returned > 0 ? 'Vendido (sin lo devuelto)' : 'Total vendido', fmt(round2(total - returned))]];
     if (returned > 0) tiles.push(['Devuelto', fmt(returned)]);
     tiles.forEach(function (t) {
-      var s = el('div', 'stat'); s.appendChild(el('div', 'stat-label', t[0])); s.appendChild(el('div', 'stat-value num', t[1])); stats.appendChild(s);
+      var s = el('div', 'stat'); s.appendChild(el('div', 'stat-label', t[0])); s.appendChild(el('div', 'stat-value num' + (t[1].length > 12 ? ' stat-value-xl' : t[1].length > 8 ? ' stat-value-l' : ''), t[1])); stats.appendChild(s);
     });
     b.appendChild(stats);
 
@@ -1108,6 +1240,7 @@
   function openReturn(s) {
     Devolucion.open({
       api: api, sale: s, settings: settings,
+      packOf: function (id) { return byId[id] ? byId[id].pack : 1; },
       onDone: function (res, info) {
         todaySales = null; loadToday(); loadCatalog(false);
         if (info.mode === 'exchange') {
@@ -1125,7 +1258,7 @@
   function saleCard(s) {
     var li = el('li', 'sale' + (s.voidedAt ? ' void' : '') + (s.state === 'problem' ? ' problem' : ''));
     var head = el('div', 'sale-head');
-    head.appendChild(el('span', 'sale-time num', M.fmtTime(s.soldAt)));
+    head.appendChild(el('span', 'sale-time num', (s.number ? 'N.º ' + s.number + ' · ' : '') + M.fmtTime(s.soldAt)));
     var badges = el('span', 'sale-badges');
     if (s.local && s.state === 'pending') badges.appendChild(el('span', 'badge badge-warn', 'Pendiente'));
     if (s.state === 'problem') badges.appendChild(el('span', 'badge badge-bad', 'Problema'));
@@ -1136,6 +1269,8 @@
     li.appendChild(head);
     li.appendChild(el('p', 'sale-items', itemsText(s.items)));
     var pl = payLine(s);
+    var whN = 0; s.items.forEach(function (i) { whN += i.wh | 0; });
+    if (whN) li.appendChild(el('p', 'sale-pay num', 'Del almacén: ' + plural(whN, 'unidad', 'unidades')));
     if (pl) li.appendChild(el('p', 'sale-pay muted num', pl));
     if (s.note && !s.local) li.appendChild(el('p', 'sale-note muted', 'Nota: ' + s.note));
     (s.returns || []).forEach(function (r) {
@@ -1148,6 +1283,11 @@
     if (s.state === 'problem') li.appendChild(el('p', 'err', s.error || 'No se pudo enviar.'));
 
     var acts = el('div', 'sale-actions');
+    if (whN && !s.voidedAt && (s.needsSlip || (s.local && !isOwner()))) {
+      var sb = el('button', 'btn btn-sm', 'Ver el vale'); sb.type = 'button';
+      sb.addEventListener('click', function () { slipDialog(s); });
+      acts.appendChild(sb);
+    }
     if (s.local) {
       if (s.state === 'problem') {
         var retry = el('button', 'btn btn-sm', 'Reintentar'); retry.type = 'button';
@@ -1164,6 +1304,8 @@
         toast('Venta descartada.');
       });
       acts.appendChild(drop);
+    } else if (!s.voidedAt && isClosed(s)) {
+      li.appendChild(el('p', 'hint', 'Día cerrado: esta venta solo la puede cambiar el dueño.'));
     } else if (!s.voidedAt) {
       var canReturn = (s.items || []).some(function (i) { return i.id != null && M.returnable(i) > 0; });
       if (canReturn) {
@@ -1175,7 +1317,7 @@
       UI.armConfirm(vb, 'Toca otra vez para anular', function () {
         vb.disabled = true;
         api.voidSale(s.id, '').then(function () {
-          toast('Venta anulada. Lo vendido volvió a la tienda.', 'ok');
+          toast(whN ? 'Venta anulada. Si la mercancía ya salió, devuélvela al almacén.' : 'Venta anulada. Lo vendido volvió a la tienda.', 'ok');
           todaySales = null; loadToday(); loadCatalog(false);
         }, function (e) { vb.disabled = false; toast(M.errorText(e), 'bad'); });
       });
@@ -1200,7 +1342,7 @@
     var ids = {}; rawProducts.forEach(function (p) { ids[p.id] = true; });
     var before = order.length;
     order = order.filter(function (id) { return ids[id]; });
-    Object.keys(ticket).forEach(function (id) { if (!ids[id]) delete ticket[id]; });
+    Object.keys(ticket).forEach(function (id) { if (!ids[id]) { delete ticket[id]; delete fromWh[id]; } });
     if (order.length !== before) saveDraft();
     rebuildProducts();
   }
@@ -1228,7 +1370,7 @@
     }).then(function () {
       loadingCatalog = false;
       if (!session) return;
-      var sig = JSON.stringify([fromCache, catalogError, products.map(function (p) { return [p.id, p.name, p.price, p.store, p.warehouse, p.cat, p.photo, p.counted]; }), categories.map(function (c) { return c.id + c.name; })]);
+      var sig = JSON.stringify([fromCache, catalogError, products.map(function (p) { return [p.id, p.name, p.price, p.store, p.warehouse, p.samples, p.cat, p.photo, p.counted]; }), categories.map(function (c) { return c.id + c.name; })]);
       renderBanners();
       if (sig !== catalogSig) { catalogSig = sig; renderChips(); renderList(); }
       renderCartbar();
@@ -1280,8 +1422,8 @@
     if (sheet) { var s = sheet; sheet = null; try { s.close(); } catch (e) {} }
     var stale = document.querySelector('.sheet'); if (stale) stale.remove();
     document.body.style.overflow = '';
-    session = null; catalogLoaded = false; catalogSig = ''; rawProducts = []; products = []; byId = {}; categories = [];
-    todaySales = null; ticket = {}; order = []; queue = []; draftSentId = ''; fromCache = false; authProblem = false; catalogError = '';
+    closedAt = ''; session = null; catalogLoaded = false; catalogSig = ''; rawProducts = []; products = []; byId = {}; categories = [];
+    todaySales = null; ticket = {}; fromWh = {}; order = []; queue = []; draftSentId = ''; fromCache = false; authProblem = false; catalogError = '';
     view = { tab: 'vender', cat: 'all', q: '' };
     ui = {};
   }

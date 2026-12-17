@@ -32,6 +32,15 @@
     return Number(s.replace(',', '.'));
   }
 
+  // Lo que llevaba una venta anulada y, para el dueño, cuánto tiene que haber ahora en cada sitio.
+  function voidItems(s, stockOf) {
+    return (s.items || []).map(function (i) {
+      var p = stockOf ? stockOf(i.productId) : null;
+      return (i.qty - (i.returned || 0)) + ' × ' + i.name + (i.code ? ' (' + i.code + ')' : '') +
+        (p && p.counted !== false ? ' — ahora debe haber: tienda ' + p.store + ', almacén ' + p.warehouse : '');
+    });
+  }
+
   /* ------------------------------ cálculo ------------------------------ */
   // Las ventas anuladas no cuentan: se listan aparte. Lo devuelto se resta.
   function summarize(sales) {
@@ -48,7 +57,7 @@
         var key = i.productId || (i.name + '|' + i.code);
         if (!byProd[key]) { byProd[key] = { name: i.name, code: i.code || '', qty: 0, amount: 0 }; order.push(key); }
         byProd[key].qty += net;
-        byProd[key].amount = round2(byProd[key].amount + net * i.unitPrice);
+        byProd[key].amount = round2(byProd[key].amount + M.lineAmt(net, i.unitPrice));
       });
       (s.returns || []).forEach(function (r) { returned += Number(r.total) || 0; returns.push({ sale: s, ret: r }); });
     });
@@ -150,7 +159,11 @@
     }
     if (sum.voided.length) {
       L.push('');
-      L.push('Anuladas (no cuentan): ' + sum.voided.length);
+      L.push('Ventas anuladas: ' + sum.voided.length + '. Esa mercancía tiene que estar ahí:');
+      sum.voided.forEach(function (s) {
+        L.push('• ' + (s.number ? 'N.º ' + s.number + ' · ' : '') + fmtMoney(s.total, settings) + (s.seller ? ' · ' + s.seller : ''));
+        voidItems(s, extra.stockOf).forEach(function (t) { L.push('   ' + t); });
+      });
     }
     if (extra.owner && extra.restock && extra.restock.length) {
       L.push('');
@@ -175,13 +188,13 @@
       (s.items || []).forEach(function (i, idx) {
         var net = i.qty - (i.returned || 0);
         var row = [M.fmtDate(s.soldAt), M.fmtTime(s.soldAt), s.seller || '', i.name, i.code || '', i.qty, i.returned || 0,
-                   i.unitPrice.toFixed(2), round2(net * i.unitPrice).toFixed(2),
+                   i.unitPrice.toFixed(2), M.lineAmt(net, i.unitPrice).toFixed(2),
                    idx === 0 && pays.cash_mn ? pays.cash_mn.toFixed(2) : '',
                    idx === 0 && pays.cash_usd ? pays.cash_usd.toFixed(2) : '',
                    idx === 0 && pays.transfer ? pays.transfer.toFixed(2) : '', estado];
         if (extra.owner) {
           row.push(i.unitCost == null ? '' : Number(i.unitCost).toFixed(2),
-                   i.unitCost == null || estado !== 'Válida' ? '' : round2(net * i.unitPrice - (i.qty - (i.restocked || 0)) * i.unitCost).toFixed(2));
+                   i.unitCost == null || estado !== 'Válida' ? '' : round2(M.lineAmt(net, i.unitPrice) - (i.qty - (i.restocked || 0)) * i.unitCost).toFixed(2));
         }
         rows.push(row);
       });
@@ -265,7 +278,7 @@
         var o = i.owner || 'tienda';
         if (!by[o]) { by[o] = []; if (!OWNERS.some(function (x) { return x[0] === o; })) extra.push(o); }
         var cost = i.unitCost == null ? null : Number(i.unitCost);
-        var sale = round2(net * i.unitPrice);
+        var sale = M.lineAmt(net, i.unitPrice);
         var give = cost == null ? null : round2((i.qty - (i.restocked || 0)) * cost);
         by[o].push({ hora: hora, name: i.name, code: i.code || '', qty: net, cost: cost, price: i.unitPrice, sale: sale, pay: pay, give: give, profit: give == null ? null : round2(sale - give) });
       });
@@ -470,13 +483,15 @@
     }
 
     if (sum.voided.length) {
-      doc.appendChild(section('Anuladas (no cuentan en el total)'));
+      doc.appendChild(section('Ventas anuladas (no cuentan en el total)'));
+      doc.appendChild(el('p', 'cz-voidnote', 'Esta mercancía tiene que estar ahí. Si no está, falta el dinero.'));
       var vs = el('div', 'cz-rows');
       sum.voided.forEach(function (s) {
         var r = el('div', 'cz-row cz-void');
         var l = el('div', 'cz-l');
-        l.appendChild(el('span', 'cz-name', M.fmtTime(s.soldAt) + (s.seller ? ' · ' + s.seller : '')));
-        l.appendChild(el('span', 'cz-sub', (s.items || []).map(function (i) { return i.qty + ' × ' + i.name; }).join(', ') + (s.voidReason ? ' — ' + s.voidReason : '')));
+        l.appendChild(el('span', 'cz-name', (s.number ? 'N.º ' + s.number + ' · ' : '') + (s.seller || '')));
+        l.appendChild(el('span', 'cz-sub', 'Vendida ' + M.fmtTime(s.soldAt) + ' · anulada ' + (new Date(s.voidedAt).toDateString() === new Date(s.soldAt).toDateString() ? M.fmtTime(s.voidedAt) : M.fmtDateTime(s.voidedAt)) + (s.voidReason ? ' · ' + s.voidReason : '')));
+        voidItems(s, extra.stockOf).forEach(function (t) { l.appendChild(el('span', 'cz-sub', t)); });
         r.appendChild(l);
         r.appendChild(el('span', 'cz-amt num', fmtMoney(s.total, settings)));
         vs.appendChild(r);
@@ -579,7 +594,8 @@
         });
       }
       var err = el('p', 'err'); err.hidden = true; err.setAttribute('role', 'alert'); body.appendChild(err);
-      var go = el('button', 'btn btn-primary', 'Guardar cuadre'); go.type = 'button';
+      if (cu.locks) body.appendChild(el('p', 'cz-hint', 'Al guardar se cierra el día: ya no podrás anular ni devolver las ventas hechas hasta ahora.'));
+      var go = el('button', 'btn btn-primary', cu.locks ? 'Guardar y cerrar el día' : 'Guardar cuadre'); go.type = 'button';
       go.addEventListener('click', function () {
         err.hidden = true;
         var counted = {}, any = false, bad = false;
@@ -600,7 +616,7 @@
           if (onSaved) onSaved(rec);
           if (cu.api.pushSend) cu.api.pushSend('cierre').then(null, function () { /* el aviso no es imprescindible */ });
         }, function (e) {
-          go.disabled = false; go.textContent = 'Guardar cuadre';
+          go.disabled = false; go.textContent = cu.locks ? 'Guardar y cerrar el día' : 'Guardar cuadre';
           err.textContent = M.errorText(M.toError(e)); err.hidden = false;
         });
       });
@@ -640,7 +656,8 @@
       profit: opts.owner ? M.profitOf(sum.valid) : null,         // el costo solo existe para la dueña
       counts: (opts.counts || []).slice(),
       restock: opts.owner ? (opts.restock || []) : [],
-      showNoCount: !!opts.showNoCount
+      showNoCount: !!opts.showNoCount,
+      stockOf: opts.owner ? opts.stockOf : null
     };
 
     var overlay = el('div', 'cz-overlay');
@@ -670,7 +687,7 @@
     }
 
     if (opts.cuadre) {
-      card.appendChild(buildCuadre(opts.cuadre, function (rec) { extra.counts.unshift(rec); refreshDoc(); }));
+      card.appendChild(buildCuadre(opts.cuadre, function (rec) { extra.counts.unshift(rec); refreshDoc(); if (opts.cuadre.onSaved) opts.cuadre.onSaved(rec); }));
     }
 
     var acts = el('div', 'cz-actions no-print');

@@ -89,3 +89,4 @@
   .cz-doc { padding: 0 !important; }
   .cz-bigitem { background: none !important; }
 }
+.cz-voidnote { margin: 0 0 8px; padding: 8px 12px; border-radius: 8px; background: var(--warn-bg, #FFF1D6); color: var(--warn, #8A5300); font-size: 0.86rem; }

@@ -28,6 +28,7 @@
   function savedSort() { try { return localStorage.getItem('mariposa.inv.sort') || 'name'; } catch (e) { return 'name'; } }
   var movState = { list: null, loading: false, error: '', kind: 'all', q: '' };
   var salesState = { range: 'today', list: null, counts: [], loading: false, error: '', rangeKey: '', token: 0 };
+  var slipState = { data: null, error: '', token: 0 };   // ventas con mercancía del almacén, para comparar con los vales
   var setState = { cust: null, custError: '', team: null, teamError: '', mfa: null, mfaError: '', draftCats: null, mfaEnroll: null };
   var pollTimer = null, offOnline = null, onVis = null;
   var ui = {};
@@ -113,7 +114,7 @@
   /* ------------------------------------------------------------------
      Estructura de la pantalla
      ------------------------------------------------------------------ */
-  var TABS = [['inv', 'Inventario'], ['mov', 'Movimientos'], ['ventas', 'Ventas'], ['vit', 'Vitrina'], ['set', 'Ajustes']];
+  var TABS = [['inv', 'Inventario'], ['mov', 'Movimientos'], ['ventas', 'Ventas'], ['vales', 'Vales'], ['vit', 'Vitrina'], ['set', 'Ajustes']];
 
   function buildShell() {
     UI.clear(root);
@@ -145,7 +146,7 @@
       ui.panels[t[0]] = p; main.appendChild(p);
     });
     root.appendChild(main);
-    buildInventoryPanel(); buildMovPanel(); buildSalesPanel(); buildSettingsPanel();
+    buildInventoryPanel(); buildMovPanel(); buildSalesPanel(); buildSlipsPanel(); buildSettingsPanel();
     Vitrina.mount(ui.panels.vit, { api: api, fail: fail, products: function () { return products; }, categories: function () { return categories; } });
   }
 
@@ -159,6 +160,7 @@
     });
     if (key === 'mov') loadMovements();
     else if (key === 'ventas') loadSales();
+    else if (key === 'vales') loadSlips(false);
     else if (key === 'set') openSettings();
     else if (key === 'vit') Vitrina.load(false);
   }
@@ -288,6 +290,7 @@
     checkClose();
     if (view.tab === 'mov') loadMovements(true);
     else if (view.tab === 'ventas') loadSales(true);
+    loadSlips(true);
   }
 
   /* ------------------------------------------------------------------
@@ -999,6 +1002,10 @@
     }
     price.addEventListener('input', showPack); packIn.addEventListener('input', showPack); showPack();
 
+    var sampIn = UI.input('text', cur.samples ? String(cur.samples) : '', 4); sampIn.inputMode = 'numeric'; sampIn.placeholder = '0';
+    var fSamp = UI.field('Muestras en la tienda', sampIn, 'Las que están expuestas y no se venden. No cuentan en las cantidades.');
+    form.appendChild(fSamp);
+
     // Costo y aviso de reposición: solo los ve la dueña (viven en una tabla aparte, la tienda pública nunca los recibe)
     var pv0 = priv[cur.id] || {};
     var costIn = UI.input('text', pv0.cost != null ? amountText(pv0.cost) : '', 12); costIn.inputMode = 'decimal';
@@ -1132,6 +1139,8 @@
       var pk = packIn.value.trim() === '' ? 1 : parseWhole(packIn.value, 1000);
       if (pk === 0) pk = null;
       fPack.setError(pk === null ? 'Escribe cuántas unidades trae el juego, por ejemplo 6, o déjalo vacío.' : ''); if (pk === null) ok = false;
+      var smp = sampIn.value.trim() === '' ? 0 : parseWhole(sampIn.value, 1000);
+      fSamp.setError(smp === null ? 'Escribe un número entero (0 o más).' : ''); if (smp === null) ok = false;
       var st = 0, wh = 0;
       if (isNew) {
         st = parseWhole(stIn.value.trim() === '' ? '0' : stIn.value); wh = parseWhole(whIn.value.trim() === '' ? '0' : whIn.value);
@@ -1156,7 +1165,7 @@
       }, Promise.resolve());
       UI.busy(btns.go, chain.then(function () {
         var paths = gal.map(function (g) { return g.path; }).filter(Boolean);
-        var rec = { id: isNew ? '' : p.id, name: nm, code: cd, cat: catSel.value, sub: subSel.value, price: pr, pack: pk, desc: desc.value.trim(),
+        var rec = { id: isNew ? '' : p.id, name: nm, code: cd, cat: catSel.value, sub: subSel.value, price: pr, pack: pk, samples: smp, desc: desc.value.trim(),
                     photoPath: paths[0] || '', photosPaths: paths.slice(1), visible: chk.checked, store: st, warehouse: wh };
         return api.saveProduct(rec).then(function (saved) {
           oldPaths.forEach(function (x) { if (paths.indexOf(x) === -1) api.removePhoto(x); });   // las que quitaste
@@ -1319,7 +1328,7 @@
         s.units += q;
         var k = i.productId || i.name;
         var t = s.top[k] || (s.top[k] = { name: i.name, qty: 0, amount: 0 });
-        t.qty += q; t.amount += q * i.unitPrice;
+        t.qty += q; t.amount += M.lineAmt(q, i.unitPrice);
       });
       if (!M.normPayments(x).length) s.nopay++;
     });
@@ -1376,7 +1385,7 @@
     if (s.shortage) {
       var w = el('div', 'callout callout-warn');
       w.appendChild(el('strong', null, plural(s.shortage, 'venta con faltante', 'ventas con faltante') + '. '));
-      w.appendChild(el('span', null, 'Se vendieron más unidades de las que había en la tienda. Revisa el inventario: lo que faltaba no se descontó.'));
+      w.appendChild(el('span', null, 'Se vendieron más unidades de las que había apuntadas. Revisa el inventario: lo que faltaba no se descontó.'));
       ui.salesBody.appendChild(w);
     }
     if (!list.length) { ui.salesBody.appendChild(emptyNote('No hay ventas en este período.')); return; }
@@ -1410,7 +1419,7 @@
     var sum = el('summary', 'sale-sum');
     var main = el('div', 'sale-main');
     var l1 = el('div', 'sale-l1');
-    l1.appendChild(el('span', 'sale-time num', withDate ? M.fmtDateTime(x.soldAt) : M.fmtTime(x.soldAt)));
+    l1.appendChild(el('span', 'sale-time num', (x.number ? 'N.º ' + x.number + ' · ' : '') + (withDate ? M.fmtDateTime(x.soldAt) : M.fmtTime(x.soldAt))));
     if (x.seller) l1.appendChild(el('span', 'muted', x.seller));
     if (x.voidedAt) l1.appendChild(el('span', 'badge badge-bad', 'Anulada'));
     if (x.hasShortage) l1.appendChild(el('span', 'badge badge-warn', 'Con faltante'));
@@ -1430,10 +1439,11 @@
     x.items.forEach(function (i) {
       var r = el('div', 'sline');
       r.appendChild(el('span', 'sline-name', i.qty + ' × ' + i.name + (i.code ? ' (' + i.code + ')' : '') + (i.returned ? ' · devueltas ' + i.returned : '')));
-      r.appendChild(el('span', 'sline-amt num', fmt(round2(i.qty * i.unitPrice))));
+      r.appendChild(el('span', 'sline-amt num', fmt(M.lineAmt(i.qty, i.unitPrice))));
       body.appendChild(r);
       if (i.unitCost != null && !x.voidedAt) body.appendChild(el('div', 'sline-cost muted num', 'Costo ' + fmt(i.unitCost) + ' c/u · gana ' + fmt(round2(i.unitPrice - i.unitCost)) + ' c/u'));
-      if (i.deducted < i.qty) body.appendChild(el('div', 'sline-warn', 'Solo se descontaron ' + i.deducted + ' de ' + i.qty + ' de la tienda.'));
+      if (i.deducted < i.qty) body.appendChild(el('div', 'sline-warn', 'Solo se descontaron ' + i.deducted + ' de ' + i.qty + '.'));
+      if (i.wh) body.appendChild(el('div', 'sline-cost muted num', i.wh === i.qty ? 'Del almacén: ' + i.wh : 'De la tienda: ' + (i.qty - i.wh) + ' · Del almacén: ' + i.wh));
     });
     if (x.note) body.appendChild(el('p', 'hint', 'Nota: ' + x.note));
     (x.returns || []).forEach(function (r) {
@@ -1462,6 +1472,7 @@
   function returnDialog(x) {
     Devolucion.open({
       api: api, sale: x, settings: settings,
+      packOf: function (id) { return byId[id] ? byId[id].pack : 1; },
       onDone: function (res, info) {
         loadSales(true); refreshCatalog(false); movState.list = null;
         if (info.mode === 'exchange') UI.toast('Cambio registrado. Anota la venta nueva en Ventas y cobra solo la diferencia: lo devuelto vale ' + fmt(info.total) + '.', 'ok');
@@ -1473,7 +1484,7 @@
   function voidDialog(x) {
     var back = 0; x.items.forEach(function (i) { back += i.deducted; });
     var form = el('form'); form.noValidate = true;
-    form.appendChild(el('p', null, 'Venta de ' + fmt(x.total) + ' (' + M.fmtDateTime(x.soldAt) + '). Al anularla ' + (back ? 'vuelven a la tienda ' + plural(back, 'unidad', 'unidades') + '.' : 'no vuelve ninguna unidad a la tienda.')));
+    form.appendChild(el('p', null, 'Venta de ' + fmt(x.total) + ' (' + M.fmtDateTime(x.soldAt) + '). Al anularla ' + (back ? plural(back, 'unidad vuelve', 'unidades vuelven') + ' a su sitio (tienda o almacén).' : 'no vuelve ninguna unidad.')));
     var reason = UI.input('text', '', 200);
     var f = UI.field('Motivo (opcional)', reason, 'Por ejemplo: se equivocó de producto.');
     form.appendChild(f);
@@ -1482,11 +1493,76 @@
     form.addEventListener('submit', function (e) {
       e.preventDefault(); err.show('');
       UI.busy(btns.go, api.voidSale(x.id, reason.value.trim()).then(function () {
-        UI.modal.close(); UI.toast('Venta anulada. Las unidades volvieron a la tienda.', 'ok');
+        UI.modal.close(); UI.toast('Venta anulada. Las unidades volvieron a donde estaban.', 'ok');
         loadSales(true); refreshCatalog(false); movState.list = null;
       }, function (er) { err.show(M.errorText(M.toError(er))); }));
     });
     UI.modal.open('Anular venta', form);
+  }
+
+  /* ------------------------------------------------------------------
+     VALES: comparar cada venta del almacén con el papel de la cajita
+     ------------------------------------------------------------------ */
+  function buildSlipsPanel() {
+    var p = ui.panels.vales;
+    var bar = el('div', 'tools tools-sales');
+    bar.appendChild(el('h2', 'section-title grow', 'Vales del almacén'));
+    var ref = refreshIcon(); ref.setAttribute('aria-label', 'Actualizar'); ref.title = 'Actualizar';
+    ref.addEventListener('click', function () { loadSlips(false); });
+    bar.appendChild(ref); p.appendChild(bar);
+    ui.slipsBody = el('div', 'sales-body'); p.appendChild(ui.slipsBody);
+    ui.slipCount = el('span', 'count'); ui.slipCount.hidden = true; ui.tabBtns.vales.appendChild(ui.slipCount);
+  }
+  function loadSlips(silent) {
+    var tok = ++slipState.token;
+    if (!silent) { slipState.data = null; slipState.error = ''; renderSlips(); }
+    return api.listSlips().then(function (d) {
+      if (tok === slipState.token) { slipState.data = d; slipState.error = ''; }
+    }, function (e) {
+      if (tok === slipState.token && !slipState.data) slipState.error = M.errorText(M.toError(e));
+    }).then(function () { if (session && tok === slipState.token) renderSlips(); });
+  }
+  function renderSlips() {
+    var b = UI.clear(ui.slipsBody), d = slipState.data, n = d ? d.pending.length : 0;
+    ui.slipCount.hidden = !n; ui.slipCount.textContent = String(n);
+    if (!d) {
+      b.appendChild(slipState.error ? emptyNote(slipState.error) : spinnerBox());
+      return;
+    }
+    var how = el('div', 'callout slip-how');
+    how.appendChild(el('strong', null, 'Busca cada papel de la cajita en esta lista. '));
+    how.appendChild(el('span', null, 'Si un vale tiene un número que no sale aquí, o dice más cantidad, esa mercancía salió sin apuntarse.'));
+    b.appendChild(how);
+    b.appendChild(el('h3', 'section-title list-title', 'Por comparar' + (n ? ' (' + n + ')' : '')));
+    if (!n) b.appendChild(emptyNote('No queda ningún vale por comparar.'));
+    var w = el('div', 'slip-list'); d.pending.forEach(function (x) { w.appendChild(slipCard(x, false)); }); b.appendChild(w);
+    if (d.done.length) {
+      b.appendChild(el('h3', 'section-title list-title', 'Ya comparados (últimos 3 días)'));
+      var w2 = el('div', 'slip-list'); d.done.forEach(function (x) { w2.appendChild(slipCard(x, true)); }); b.appendChild(w2);
+    }
+  }
+  function slipCard(x, done) {
+    var c = el('article', 'card slip-card' + (done ? ' is-done' : ''));
+    var h = el('div', 'slip-head');
+    h.appendChild(el('strong', 'slip-no num', 'N.º ' + x.number));
+    if (x.voidedAt) h.appendChild(el('span', 'badge badge-bad', 'Anulada'));
+    h.appendChild(el('span', 'muted num slip-when', M.fmtDateTime(x.soldAt) + (x.seller ? ' · ' + x.seller : '') + ' · clave ' + x.id.replace(/-/g, '').slice(0, 4).toUpperCase()));   // si vendió sin internet, el papel lleva la clave
+    c.appendChild(h);
+    var ul = el('ul', 'slip-lines');
+    x.items.forEach(function (i) {
+      if (!i.wh) return;
+      var li = el('li'); li.appendChild(el('strong', 'num', i.wh + ' × ' + (i.code || i.name)));
+      if (i.code) li.appendChild(el('span', 'muted', i.name));
+      ul.appendChild(li);
+    });
+    c.appendChild(ul);
+    if (x.voidedAt) c.appendChild(el('p', 'sline-warn', 'Se anuló después de apuntarla. Si hay un vale, comprueba que la mercancía volvió al almacén.'));
+    var btn = el('button', 'btn btn-sm' + (done ? ' btn-quiet' : ' btn-primary'), done ? 'Deshacer' : x.voidedAt ? 'Ya la revisé' : 'El vale coincide'); btn.type = 'button';
+    btn.addEventListener('click', function () {
+      UI.busy(btn, api.markDelivered(x.id, !done).then(function () { return loadSlips(true); }, fail));
+    });
+    c.appendChild(btn);
+    return c;
   }
 
   // Abre el cierre de un día (AAAA-MM-DD). Con download = true baja también el Excel de ganancias.
@@ -1500,7 +1576,8 @@
     return Promise.all([api.listSales({ from: a.toISOString(), to: b.toISOString() }), cntP]).then(function (r) {
       var list = r[0], g = restockGroups();
       UI.modal.close();
-      Cierre.open({ sales: list, settings: settings, fileDate: dateKey(a), owner: true, counts: r[1],
+      Cierre.open({ sales: list, settings: settings, fileDate: dateKey(a), owner: true,
+                    stockOf: function (id) { return byId[id] || null; }, counts: r[1],
                     showNoCount: list.some(function (x) { return !x.voidedAt; }),
                     restock: g.out.concat(g.low).map(function (p) { return { name: p.name, code: p.code, store: p.store, warehouse: p.warehouse, total: totalOf(p) }; }),
                     label: label });
@@ -1547,7 +1624,7 @@
   function downloadSales() {
     var list = salesState.list;
     if (!list || !list.length) { UI.toast('No hay ventas para descargar en este período.', 'bad'); return; }
-    var rows = [['Fecha', 'Hora', 'Vendedor', 'Producto', 'Código', 'Cantidad', 'Devueltas', 'Precio', 'Subtotal', 'Costo unitario', 'Ganancia',
+    var rows = [['N.º', 'Fecha', 'Hora', 'Vendedor', 'Producto', 'Código', 'Cantidad', 'Del almacén', 'Devueltas', 'Precio', 'Subtotal', 'Costo unitario', 'Ganancia',
                  'Efectivo MN', 'Efectivo USD', 'Transferencia (MN)', 'Estado', 'Nota']];
     list.slice().reverse().forEach(function (x) {
       var d = new Date(x.soldAt), pays = {};
@@ -1555,9 +1632,9 @@
       x.items.forEach(function (i, idx) {
         // lo cobrado se anota solo en la primera línea de cada venta para que las sumas no se repitan
         var ret = i.returned || 0, valid = !x.voidedAt && i.unitCost != null;
-        rows.push([dateKey(d), M.fmtTime(x.soldAt), x.seller, i.name, i.code, i.qty, ret, i.unitPrice.toFixed(2), round2(i.qty * i.unitPrice).toFixed(2),
+        rows.push([x.number || '', dateKey(d), M.fmtTime(x.soldAt), x.seller, i.name, i.code, i.qty, i.wh || 0, ret, i.unitPrice.toFixed(2), M.lineAmt(i.qty, i.unitPrice).toFixed(2),
           i.unitCost != null ? Number(i.unitCost).toFixed(2) : '',
-          valid ? round2((i.qty - ret) * i.unitPrice - (i.qty - (i.restocked || 0)) * i.unitCost).toFixed(2) : '',
+          valid ? round2(M.lineAmt(i.qty - ret, i.unitPrice) - (i.qty - (i.restocked || 0)) * i.unitCost).toFixed(2) : '',
           idx === 0 && pays.cash_mn ? pays.cash_mn.toFixed(2) : '', idx === 0 && pays.cash_usd ? pays.cash_usd.toFixed(2) : '',
           idx === 0 && pays.transfer ? pays.transfer.toFixed(2) : '', x.voidedAt ? 'Anulada' : 'Válida', x.note]);
       });
@@ -2073,6 +2150,7 @@
     view = { tab: 'inv', q: '', cat: 'all', flt: 'all', loc: 'all', sub: 'all', sort: savedSort() };
     movState = { list: null, loading: false, error: '', kind: 'all', q: '' };
     salesState = { range: 'today', list: null, counts: [], loading: false, error: '', rangeKey: '', token: 0 };
+    slipState = { data: null, error: '', token: slipState.token + 1 };
     setState = { cust: null, custError: '', team: null, teamError: '', mfa: null, mfaError: '', draftCats: null, mfaEnroll: null };
   }
 
@@ -2083,7 +2161,7 @@
     showTab('inv');
     renderInv();
     refreshCatalog(false).then(function () { openLinkDay(); reopenDraft(); });
-    checkClose();
+    checkClose(); loadSlips(true);
     pollTimer = setInterval(tick, POLL_MS);
     offOnline = M.onOnline(function () { refreshCatalog(false); });
     onVis = function () { if (!document.hidden) tick(); };

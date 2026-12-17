@@ -13,3 +13,4 @@
 .dv-mode { min-height: 48px; line-height: 1.2; }
 .dv-mode[aria-pressed="true"] { background: var(--accent, #3f5f7a); border-color: var(--accent, #3f5f7a); color: var(--accent-ink, #fff); }
 @media (max-width: 380px) { .dv-modes { grid-template-columns: 1fr; } }
+.dv-pack { margin-top: 6px; min-height: 40px; }
