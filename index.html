@@ -49,33 +49,17 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&family=Montserrat:wght@400;500;600&family=Space+Mono&display=swap">
-<link rel="stylesheet" href="css/tienda.css?v=55">
+<link rel="stylesheet" href="css/tienda.css?v=56">
 <link rel="stylesheet" href="css/arriba.css?v=51">
 </head>
 <body>
 <div class="banner" id="banner" role="status" hidden><div class="wrap" id="bannerText"></div></div>
 
-<!-- Barra fina de la izquierda (como Pinterest): menú, inicio y WhatsApp -->
-<nav class="rail" id="rail" aria-label="Accesos rápidos">
-  <button class="rail-logo" id="railLogo" type="button" aria-label="Ir al inicio"><svg viewBox="52 82 408 336" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor"><circle cx="166" cy="196" r="80.55" stroke-width="50.9"/><circle cx="346" cy="196" r="80.55" stroke-width="50.9"/><circle cx="194" cy="340" r="53.2" stroke-width="33.6"/><circle cx="318" cy="340" r="53.2" stroke-width="33.6"/></g><g class="bf-spoon" stroke-width="10" paint-order="stroke"><rect x="243" y="190" width="26" height="214" rx="13"/><ellipse cx="256" cy="160" rx="30" ry="44"/></g></svg></button>
-  <button class="rail-btn" id="railMenu" type="button" aria-haspopup="dialog" aria-controls="menu" aria-label="Menú">
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-  </button>
-  <button class="rail-btn" id="railHome" type="button" aria-label="Ir al inicio">
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>
-  </button>
-  <button class="rail-btn rail-wa" id="railWa" type="button" aria-expanded="false" aria-controls="railWaPop" aria-label="Escribir por WhatsApp" hidden>
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20l1.3-4A8 8 0 1 1 8.3 19z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 .8a4 4 0 0 1-1.8-1.8l.8-1-1-2z" stroke-width="1.3"/></svg>
-  </button>
-  <div class="pop rail-pop" id="railWaPop" hidden></div>
-</nav>
-
 <header class="head">
   <div class="wrap">
     <div class="topbar" id="topbar" hidden>
-      <button class="nav-btn menu-btn" id="menuBtn" type="button" aria-haspopup="dialog" aria-controls="menu">
-        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
-        <span>Menú</span>
+      <button class="bars-btn" id="menuBtn" type="button" aria-haspopup="dialog" aria-controls="menu" aria-label="Menú">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
       <span class="sep" id="sep" aria-hidden="true" hidden></span>
       <button class="wa-round top-cart" id="topCart" type="button" aria-haspopup="dialog" aria-label="Mi pedido (carrito)" hidden>
@@ -109,18 +93,10 @@
     <div class="search">
       <label class="sr" for="q">Buscar productos</label>
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M20 20l-4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      <input id="q" type="search" placeholder="¿Qué necesita hoy?" autocomplete="off">
+      <input id="q" type="search" placeholder="¿Qué necesitas hoy?" autocomplete="off">
     </div>
   </div>
 </header>
-
-<nav class="cats" aria-label="Categorías">
-  <div class="wrap">
-    <h2 class="sec-title">¿Qué buscas?</h2>
-    <div class="cat-tools" id="catTools"><div class="cat-grid" id="chips" role="group" aria-label="Categorías"></div></div>
-    <div class="subs" id="subs" hidden><div class="sub-chips" id="subChips" role="group" aria-label="Subcategorías"></div></div>
-  </div>
-</nav>
 
 <section class="looks" id="looks" aria-label="Ambientes" hidden>
   <div class="wrap">
@@ -128,9 +104,16 @@
       <div class="looks-list" id="looksList" aria-roledescription="carrusel"></div>
       <div class="looks-bars" id="looksBars" aria-hidden="true"></div>
     </div>
-    <button class="looks-all" id="looksAll" type="button">Ver todo el catálogo</button>
   </div>
 </section>
+
+<nav class="cats" id="cats" aria-label="Categorías">
+  <div class="wrap">
+    <h2 class="sec-title">¿Qué buscas?</h2>
+    <div class="cat-tools" id="catTools"><div class="cat-grid" id="chips" role="group" aria-label="Categorías"></div></div>
+    <div class="subs" id="subs" hidden><div class="sub-chips" id="subChips" role="group" aria-label="Subcategorías"></div></div>
+  </div>
+</nav>
 
 <main id="catalog">
   <div class="wrap">
@@ -214,7 +197,7 @@
 <script src="config.js"></script>
 <script src="js/guard.js"></script>
 <script src="js/api.js?v=53"></script>
-<script src="js/arriba.js?v=51"></script>
-<script src="js/tienda.js?v=55"></script>
+<script src="js/arriba.js?v=56"></script>
+<script src="js/tienda.js?v=56"></script>
 </body>
 </html>

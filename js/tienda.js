@@ -9,7 +9,7 @@
 
   // Si el teléfono guardó una página vieja y le llegó este código nuevo, no casan:
   // se pide la página fresca y se recarga una sola vez, en vez de quedarse rota.
-  var NEED = ['viewer', 'viewerDots', 'menu', 'topCart', 'join', 'rail', 'looksBars'];
+  var NEED = ['viewer', 'viewerDots', 'menu', 'topCart', 'join', 'cats', 'looksBars'];
   if (NEED.some(function (id) { return !document.getElementById(id); })) {
     var KEY = 'mariposa.fresh';
     var tried = false;
@@ -346,7 +346,7 @@
   }
   // Mientras el pedido está abierto, lo de atrás no se puede tocar ni leer con el lector de pantalla.
   function setBehindInert(on) {
-    var sel = ['.banner', '.rail', '.head', '.cats', '.looks', 'main', '.how', '.join', '.cartbar', '.note'];
+    var sel = ['.banner', '.head', '.cats', '.looks', 'main', '.how', '.join', '.cartbar', '.note'];
     sel.forEach(function (q) {
       var n = document.querySelectorAll(q);
       for (var i = 0; i < n.length; i++) { if (on) n[i].setAttribute('inert', ''); else n[i].removeAttribute('inert'); }
@@ -425,7 +425,7 @@
     p.hidden = !open;
     b.setAttribute('aria-expanded', String(open));
   }
-  function closePops() { setPop('waBtn', 'waPop', false); setPop('railWa', 'railWaPop', false); }
+  function closePops() { setPop('waBtn', 'waPop', false); }
   function togglePop(btnId, popId, otherBtn, otherPop) {
     var open = $(popId).hidden;
     setPop(otherBtn, otherPop, false);
@@ -451,12 +451,6 @@
       wp.appendChild(list);
     }
     if (!haveWa) setPop('waBtn', 'waPop', false);
-    // La misma lista, en la barra de la izquierda.
-    $('railWa').hidden = !haveWa;
-    var rp = $('railWaPop');
-    rp.textContent = '';
-    if (haveWa) { for (var k = 0; k < wp.children.length; k++) rp.appendChild(wp.children[k].cloneNode(true)); }
-    else setPop('railWa', 'railWaPop', false);
     renderMenu();
   }
 
@@ -492,6 +486,10 @@
     if (!body) return;
     body.textContent = '';
     $('menuTitle').textContent = S().name || 'Menú';
+
+    var s0 = menuSection('');
+    s0.appendChild(menuItem('Inicio', null, function () { closeMenu(); goHome(); }));
+    body.appendChild(s0);
 
     // Categorías: para ir directo a lo que buscas
     if (cats().length) {
@@ -753,7 +751,7 @@
       b.style.setProperty('--tint', 'var(--t-' + tintOf(c.tint) + ')');
       b.appendChild(catIcon(iconKey(c)));
       b.appendChild(el('span', 'cat-name', c.name));
-      b.appendChild(el('span', 'n', n === 1 ? '1 producto' : n + ' productos'));
+      b.appendChild(el('span', 'n', !n ? 'Pronto' : n === 1 ? '1 producto' : n + ' productos'));
       b.addEventListener('click', function () { selectCat(view.cat === c.id ? 'all' : c.id); });
       box.appendChild(b);
     });
@@ -770,19 +768,13 @@
     return s;
   }
 
-  // Portada (con la foto de las mesas) o catálogo (barra fina, buscador junto a las pestañas).
-  // El buscador es uno solo: se cambia de sitio según el modo.
+  // Portada (vitrina, categorías y productos) o una sección (pestañas y sus productos). Al cambiar se empieza desde arriba.
   function setMode(home) {
-    var root = document.documentElement;
-    if (root.classList.contains('is-home') === home && root.classList.contains('is-cat') === !home) return;
+    var root = document.documentElement, first = !root.classList.contains('is-home') && !root.classList.contains('is-cat');
+    if (!first && root.classList.contains('is-home') === home) return;
     root.classList.toggle('is-home', home);
     root.classList.toggle('is-cat', !home);
-    var box = document.querySelector('.search'), q = $('q');
-    var had = document.activeElement === q;
-    if (home) document.querySelector('.head .wrap').appendChild(box);
-    else $('catTools').insertBefore(box, $('chips'));
-    q.placeholder = home ? '¿Qué necesita hoy?' : '¿Qué busca?';
-    if (had) { try { q.focus({ preventScroll: true }); } catch (e) { q.focus(); } }
+    if (!first) window.scrollTo(0, 0);
   }
 
   // Mosaico como Pinterest: cada foto con su forma. Lo alto (copas, vasos) va alto;
@@ -1074,15 +1066,14 @@
     return changed ? out.join(' ') : '';
   }
 
+  var MIX = Math.random().toString(36).slice(2);
   function isHome() { return view.cat === 'all' && !view.q.trim() && !view.full; }
 
   function renderGrid() {
     var home = isHome() && LOOKS.length > 0;
     setMode(home);
     $('looks').hidden = !home;
-    $('catalog').hidden = home;
-    if (home) { playLooks(); playActiveVideo(); fitLooks(); return; }
-    stopTimer();
+    if (home) { playLooks(); playActiveVideo(); } else stopTimer();
     var qRaw = view.q.trim();
     var qs = words(qRaw).map(sound).filter(Boolean);
     var base = (view.cat === 'new' ? newProds() : prods()).filter(function (p) {
@@ -1114,6 +1105,12 @@
     renderNear(note, fix);
     // Lo agotado no se muestra en la lista (sí en los ambientes, marcado "Agotado").
     list = list.filter(inStock);
+    // En la portada salen mezclados: un orden distinto en cada visita, pero fijo mientras la página está abierta.
+    if (home) {
+      var order = {};
+      list.forEach(function (p) { order[p.id] = hashOf(MIX + p.id + MIX); });
+      list = list.slice().sort(function (a, b) { return order[a.id] - order[b.id]; });
+    }
     var grid = $('grid');
     grid.textContent = '';
     ctlBoxes = [];
@@ -1233,17 +1230,6 @@
       else v.pause();
     }
   }
-  // En el teléfono la portada llena la primera pantalla: «Cómo comprar» se ve al bajar, no a medias.
-  function fitLooks() {
-    var sec = $('looks');
-    if (!sec || sec.hidden) return;
-    sec.style.minHeight = '';
-    if (!PHONE.matches) return;
-    var top = sec.getBoundingClientRect().top + (window.scrollY || 0);
-    var need = window.innerHeight - top + 24;
-    if (need > sec.offsetHeight) sec.style.minHeight = need + 'px';
-  }
-  window.addEventListener('resize', function () { if (!$('looks').hidden) fitLooks(); });
   var LOOK_MS = 6000, LOOK_HOLD = 9000;   // cada cuánto pasa sola, y cuánto espera después de que la toquen
   var lk = { i: 0, timer: null, busy: 0, touch: 0, hide: null };
   var CALM = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
@@ -1281,7 +1267,6 @@
           var w = media.naturalWidth || media.videoWidth, h = media.naturalHeight || media.videoHeight;
           if (!(L.w > 0)) setAr(w, h, false);
           if (!((L.wM || L.w) > 0)) setAr(w, h, true);
-          fitLooks();
         };
         media.addEventListener(media.tagName === 'VIDEO' ? 'loadedmetadata' : 'load', done);
         if (media.complete && media.naturalWidth) done();
@@ -1627,11 +1612,9 @@
   });
   $('menuBtn').addEventListener('click', openMenu);
   $('menuClose').addEventListener('click', closeMenu);
-  $('menu').addEventListener('close', function () { document.documentElement.classList.remove('menu-open'); $('railMenu').focus({ preventScroll: true }); });
+  $('menu').addEventListener('close', function () { document.documentElement.classList.remove('menu-open'); $('menuBtn').focus({ preventScroll: true }); });
   $('menu').addEventListener('click', function (e) { if (e.target === $('menu')) closeMenu(); });   // tocar fuera cierra
   $('waBtn').addEventListener('click', function () { setPop('waBtn', 'waPop', $('waPop').hidden); });
-  $('railMenu').addEventListener('click', openMenu);
-  $('railWa').addEventListener('click', function () { setPop('railWa', 'railWaPop', $('railWaPop').hidden); });
   // Inicio: vuelve a la portada (sin búsqueda ni categoría) y sube arriba del todo.
   function goHome() {
     closePops();
@@ -1639,24 +1622,39 @@
     selectCat('all');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
-  $('railHome').addEventListener('click', function () { goHome(); });
-  $('railLogo').addEventListener('click', function () { goHome(); });
-  $('brand').addEventListener('click', function () { if (!isHome()) goHome(); });
+  document.querySelector('.brand').addEventListener('click', goHome);
   document.addEventListener('click', function (e) {
     var t = e.target;
-    if (t && t.closest && !t.closest('.topbar') && !t.closest('.rail')) closePops();
+    if (t && t.closest && !t.closest('.topbar')) closePops();
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePops(); });
+
+  // Al bajar, la cabecera pasa a pestaña flotante. Mientras se escribe en ella no cambia, para que el buscador no se mueva.
+  var root = document.documentElement, floatAsk = false;
+  function floatHead() {
+    floatAsk = false;
+    var y = window.scrollY || window.pageYOffset || 0, on = root.classList.contains('is-float');
+    if (!on && y > 40) root.classList.add('is-float');
+    else if (on && y < 8 && !root.classList.contains('is-typing')) root.classList.remove('is-float');
+    askText();
+  }
+  // La pestaña del teléfono es estrecha: ahí la frase larga solo sale al tocar el buscador.
+  function askText() {
+    var small = root.classList.contains('is-float') && !root.classList.contains('is-typing') && window.innerWidth < 900;
+    $('q').placeholder = small ? 'Buscar' : '¿Qué necesitas hoy?';
+  }
+  function askFloat() { if (!floatAsk) { floatAsk = true; requestAnimationFrame(floatHead); } }
+  window.addEventListener('scroll', askFloat, { passive: true });
+  window.addEventListener('resize', askFloat);
+  $('q').addEventListener('focus', function () { root.classList.add('is-typing'); askText(); });
+  $('q').addEventListener('blur', function () { root.classList.remove('is-typing'); askFloat(); });
+  floatHead();
 
   $('q').addEventListener('input', function (e) { view.q = e.target.value; renderGrid(); });
   $('q').addEventListener('keydown', function (e) {
     if (e.key === 'Enter') { e.preventDefault(); var t = $('listTitle'); if (t && t.scrollIntoView) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   });
   $('seeAll').addEventListener('click', function () { selectCat('all', true); });
-  $('looksAll').addEventListener('click', function () {
-    selectCat('all', true);
-    var t = $('listTitle'); if (t && t.scrollIntoView) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
 
   /* ---------------------------------- inicio ---------------------------------- */
   // La tienda se puede instalar como app desde el navegador (Añadir a la pantalla de inicio).

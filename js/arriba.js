@@ -31,6 +31,7 @@
   function ask() { if (!ticking) { ticking = true; requestAnimationFrame(place); } }
   window.addEventListener('scroll', ask, { passive: true });
   window.addEventListener('resize', ask);
+  document.addEventListener('click', function () { setTimeout(ask, 60); });   // al agregar sale la barra del pedido: se aparta
   function mount() { document.body.appendChild(btn); place(); }
   if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
 })();
