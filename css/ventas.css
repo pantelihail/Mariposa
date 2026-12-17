@@ -305,8 +305,10 @@
 .qsrc-have { display: block; font-weight: 500; font-size: 0.78rem; color: var(--muted); }
 .qsrc-in { width: 96px; min-height: 46px; text-align: center; font: 700 1.15rem/1 var(--font-body); border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); }
 .qsrc-in:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
-.qsrc-all { justify-self: start; min-height: 40px; }
-.qsrc-all[hidden] { display: none; }
+.qsrc-btns { display: flex; flex-wrap: wrap; gap: 8px; order: 1; }
+.qsrc-btns .btn { flex: 1 1 120px; min-height: 44px; }
+.qsrc-btns .btn[hidden] { display: none; }
+.qsrc-btns .btn[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .callout-slip { background: var(--accent-soft); color: var(--ink); }
 .slip-lead { margin: 0 0 14px; }
 .slip { padding: 18px; margin: 0 0 14px; border: 2px dashed var(--muted); border-radius: 12px; background: var(--bg); }
@@ -316,3 +318,5 @@
 .slip-items strong { display: block; font-size: 1.25rem; line-height: 1.25; }
 .slip-items span { font-size: 0.86rem; color: var(--muted); }
 .slip-sign { margin-top: 30px; padding-top: 6px; border-top: 1px solid var(--muted); font-size: 0.82rem; color: var(--muted); }
+/* La pregunta de cantidad puede abrirse desde «Cobrar»: tiene que quedar delante. */
+.modal { z-index: 70; }

@@ -507,14 +507,15 @@
      (o cuántos juegos, si el producto se vende por juegos).
      mode 'add' suma a la venta; mode 'set' cambia la cantidad que ya lleva.
      ------------------------------------------------------------------ */
-  function openQty(id, mode) {
+  function openQty(id, mode, want) {      // want: cantidad con la que se abre (al tocar + o − en la venta)
     var p = byId[id]; if (!p) return;
     if (!(p.price > 0)) { UI.toast('Este producto todavía no tiene precio. El dueño lo pone en Almacén → Editar.', 'bad'); return; }
     mode = mode === 'set' && ticket[id] ? 'set' : 'add';
     var pack = p.pack > 1 ? p.pack : 1;
     var have = ticket[id] || 0;
     var st = { unit: pack > 1 ? 'pack' : 'u', n: 1 };
-    if (mode === 'set') { if (pack > 1 && have % pack === 0) st.n = have / pack; else { st.unit = 'u'; st.n = have; } }
+    var first = want || have;
+    if (mode === 'set') { if (pack > 1 && first % pack === 0) st.n = first / pack; else { st.unit = 'u'; st.n = first; } }
 
     var box = el('div', 'qbox');
     var head = el('div', 'qhead');
@@ -551,8 +552,10 @@
     var note = el('p', 'hint qnote'); box.appendChild(note);
 
     // ¿De dónde sale? Las dos casillas siempre suman lo que lleva el cliente.
-    // all: pidió que todo salga del almacén, y se respeta aunque cambie la cantidad.
-    var src = { wh: fromWh[id] || 0, all: have > 0 && fromWh[id] === have, last: mode === 'set' ? have : -1 };
+    // Salen vacías: hasta que no se diga de dónde sale, no se puede agregar (wh null = sin elegir).
+    // all: 'w' todo del almacén, 's' todo de la tienda; se respeta aunque cambie la cantidad.
+    var src = { wh: null, all: '', last: mode === 'set' ? have : -1 };
+    if (mode === 'set') { src.wh = fromWh[id] || 0; src.all = src.wh === have ? 'w' : src.wh === 0 ? 's' : ''; }
     var srcBox = el('div', 'qsrc'); srcBox.setAttribute('role', 'group'); srcBox.setAttribute('aria-label', '¿De dónde sale?');
     srcBox.appendChild(el('p', 'qsrc-title', '¿De dónde sale?'));
     function srcRow(name, hint) {
@@ -566,12 +569,18 @@
     }
     var inS = srcRow('De la tienda', noCount(p) ? '' : 'hay ' + p.store);
     var inW = srcRow('Del almacén', noCount(p) ? '' : 'hay ' + p.warehouse);
+    function side() { src.all = src.wh === totalNow() ? 'w' : src.wh === 0 ? 's' : ''; }
+    function empty(i) { return !/\d/.test(i.value); }
     function typed(i) { var v = String(i.value).replace(/\D/g, ''); return v === '' ? 0 : Math.min(Number(v), 100000); }
-    inS.addEventListener('input', function () { src.wh = totalNow() - typed(inS); src.all = src.wh === totalNow(); draw(inS); });
-    inW.addEventListener('input', function () { src.wh = typed(inW); src.all = src.wh === totalNow(); draw(inW); });
-    var srcAll = el('button', 'link-btn qsrc-all', 'Todo del almacén'); srcAll.type = 'button';
-    srcAll.addEventListener('click', function () { src.wh = totalNow(); src.all = true; draw(); });
-    srcBox.appendChild(srcAll);
+    inS.addEventListener('input', function () { src.wh = empty(inS) ? null : totalNow() - typed(inS); side(); draw(inS); });
+    inW.addEventListener('input', function () { src.wh = empty(inW) ? null : typed(inW); side(); draw(inW); });
+    var srcBtns = el('div', 'qsrc-btns');
+    var srcStore = el('button', 'btn btn-sm', 'Todo de la tienda'); srcStore.type = 'button';
+    srcStore.addEventListener('click', function () { src.wh = 0; src.all = 's'; draw(); });
+    var srcAll = el('button', 'btn btn-sm', 'Todo del almacén'); srcAll.type = 'button';
+    srcAll.addEventListener('click', function () { src.wh = totalNow(); src.all = 'w'; draw(); });
+    srcBtns.appendChild(srcStore); srcBtns.appendChild(srcAll);
+    srcBox.appendChild(srcBtns);
     box.appendChild(srcBox);
     var warnP = el('p', 'callout'); warnP.hidden = true; box.appendChild(warnP);
 
@@ -594,20 +603,22 @@
       note.hidden = !(mode === 'add' && have);
       note.textContent = 'Ya lleva ' + have + ' en esta venta. Se suman y quedarían ' + (have + u) + '.';
       var total = mode === 'set' ? u : have + u;
-      if (total !== src.last) src.wh = src.all ? clampWh(p, total, total) : suggestWh(p, total);
-      else if (!typing) src.wh = clampWh(p, total, src.wh);
+      // Si cambia la cantidad y salía de los dos lados, hay que volver a decir el reparto.
+      if (total !== src.last) src.wh = src.all === 'w' ? total : src.all === 's' ? 0 : null;
       src.last = total;
-      var s = total - src.wh, bad = '';
-      if (inS !== typing) inS.value = String(Math.max(0, s));
-      if (inW !== typing) inW.value = String(Math.max(0, src.wh));
+      var none = src.wh === null, s = none ? 0 : total - src.wh, bad = '';
+      if (inS !== typing) inS.value = none ? '' : String(Math.max(0, s));
+      if (inW !== typing) inW.value = none ? '' : String(Math.max(0, src.wh));
       if (tooMany(p, total)) bad = overText(p) + '. No se puede vender más de lo que hay.';
+      else if (none) bad = u ? 'Pon de dónde sale: de la tienda, del almacén o una parte de cada uno.' : '';
       else if (src.wh < 0 || s < 0) bad = 'Entre la tienda y el almacén tienen que sumar ' + total + '.';
-      else if (!noCount(p) && src.wh > p.warehouse) bad = 'En el almacén solo hay ' + p.warehouse + '.';
+      else if (!noCount(p) && src.wh > p.warehouse) bad = 'En el almacén solo hay ' + p.warehouse + '. Pon el resto en «De la tienda».';
       else if (!noCount(p) && s > p.store) bad = 'En la tienda solo hay ' + p.store + '. Pon el resto en «Del almacén».';
       srcBox.hidden = !u || tooMany(p, total);
-      srcAll.hidden = src.wh === total || (!noCount(p) && p.warehouse < total);
+      srcAll.hidden = !noCount(p) && p.warehouse < total; srcAll.setAttribute('aria-pressed', String(src.all === 'w'));
+      srcStore.hidden = !noCount(p) && p.store < total; srcStore.setAttribute('aria-pressed', String(src.all === 's'));
       warnP.hidden = !bad; warnP.textContent = bad;
-      ok.disabled = !u || !!bad;
+      ok.disabled = !u || none || !!bad;
     }
     inp.addEventListener('input', function () { st.n = readN(); draw(); });
     inp.addEventListener('keydown', function (e) {
@@ -620,7 +631,7 @@
     cancel.addEventListener('click', function () { UI.modal.close(); });
     function done() {
       var u = units(); if (!u) { inp.focus(); return; }
-      if (ok.disabled) return;
+      if (ok.disabled) { if (src.wh === null && !srcBox.hidden) inS.focus(); return; }
       var w = src.wh;
       UI.modal.close();
       if (mode === 'set') setQty(id, u, w); else addQty(id, u, w);
@@ -711,10 +722,15 @@
     if (q < 1) { delete ticket[id]; delete fromWh[id]; order = order.filter(function (x) { return x !== id; }); }
     else if (p && q > old && tooMany(p, q)) { toast(overText(p) + '.', 'bad'); return; }
     else {
+      // Con + y −, sigue saliendo del mismo lado. Si sale de los dos, o ya no alcanza, se pregunta.
+      if (w == null && p) {
+        var cur = fromWh[id] | 0;
+        if (cur === old && (noCount(p) || q <= p.warehouse)) w = q;
+        else if (cur === 0 && (noCount(p) || q <= p.store)) w = 0;
+        else { openQty(id, 'set', q); return; }
+      }
       ticket[id] = Math.min(q, 100000);
-      // Con + y −, se suma o se quita del lado del que ya se estaba sacando.
       if (w != null) fromWh[id] = w;
-      else if (fromWh[id] > 0) fromWh[id] = Math.max(0, fromWh[id] + (q - old));
       fixWh(id);
     }
     afterTicketChange(id);
