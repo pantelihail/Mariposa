@@ -735,13 +735,10 @@ body { padding-left: var(--rail-w); }
 .look-side { display: none; }
 .looks-bars { position: absolute; top: 12px; left: 14px; right: 14px; z-index: 2; display: flex; gap: 5px; pointer-events: none; }
 .looks-bars[hidden] { display: none; }
-.looks-bars i { flex: 1; height: 2px; border-radius: 2px; overflow: hidden; background: rgba(255, 255, 255, 0.45); }
-.looks-bars b { display: block; width: 0; height: 100%; background: #fff; }
-.looks-bars i.done b { width: 100%; }
-.looks-bars i.on b { animation: lookFill var(--look-ms, 6s) linear forwards; }
-.looks-bars.stopped i.on b { animation: none; width: 100%; }
-@keyframes lookFill { from { width: 0; } to { width: 100%; } }
-@media (prefers-reduced-motion: reduce) { .looks-bars i.on b { animation: none; width: 100%; } }
+.looks-bars { opacity: 0; transition: opacity 250ms ease; }
+.looks-bars.show { opacity: 1; }
+.looks-bars i { flex: 1; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.45); }
+.looks-bars i.on { background: #fff; }
 .looks-all { margin-top: 16px; }
 @media (min-width: 900px) {
   .look { display: grid; grid-template-columns: minmax(0, 1fr) 330px; }
@@ -934,12 +931,13 @@ video.look-img { object-fit: cover; background: var(--photo-bg); }
 .is-home .rail-btn:hover, .is-home .rail-btn[aria-expanded="true"] { background: #F1F1F1; color: var(--ink); }
 .is-home .rail-logo .bf-spoon { fill: var(--ink); stroke: #fff; }
 
-/* La foto: sin bordes redondeados; en el teléfono, de borde a borde. */
+/* La foto: sin bordes redondeados; de borde a borde en el teléfono y en la computadora. */
 .look-stage, .look-img, .look-shade, video.look-img { border-radius: 0 !important; }
-@media (max-width: 899px) {
-  .looks .wrap { padding-left: 0; padding-right: 0; padding-top: 0; }
-  .looks-all { margin-left: auto; margin-right: auto; }
-  .looks-list { gap: 0; }
+.looks .wrap { max-width: none; padding-left: 0; padding-right: 0; padding-top: 0; }
+.looks-all { margin-left: auto; margin-right: auto; }
+.looks-list { gap: 0; }
+@media (min-width: 900px) {
+  .look-stage { height: min(760px, 72vh); }
 }
 
 /* «Armar esta mesa»: una pleca debajo de la foto. */
@@ -947,7 +945,7 @@ video.look-img { object-fit: cover; background: var(--photo-bg); }
   justify-content: space-between; align-items: center; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
   background: #fff; color: var(--ink); box-shadow: none; }
 .look-cta:active { background: #F5F5F5; }
-@media (min-width: 900px) { .look-cta, .look-cta:hover { position: static; display: flex; left: auto; bottom: auto; padding: 0 4px; } }
+@media (min-width: 900px) { .look-cta, .look-cta:hover { position: static; display: flex; left: auto; bottom: auto; padding: 0 36px; } }
 
 /* «Ver todo el catálogo»: un botón del tamaño de su texto, que se vea que se aprieta. */
 .looks-all { display: flex; align-items: center; gap: 10px; width: auto !important; min-height: 48px; margin-top: 26px; padding: 0 22px;

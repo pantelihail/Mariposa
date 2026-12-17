@@ -1244,8 +1244,9 @@
     if (need > sec.offsetHeight) sec.style.minHeight = need + 'px';
   }
   window.addEventListener('resize', function () { if (!$('looks').hidden) fitLooks(); });
-  var LOOK_MS = 6000;
-  var lk = { i: 0, timer: null, stopped: false };
+  var LOOK_MS = 6000, LOOK_HOLD = 9000;   // cada cuánto pasa sola, y cuánto espera después de que la toquen
+  var lk = { i: 0, timer: null, busy: 0, touch: 0, hide: null };
+  var CALM = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   function lookPieces(L) {
     var seen = {}, out = [];
     L.spots.forEach(function (s) { var p = byCode(s.code); if (p && !seen[p.id]) { seen[p.id] = 1; out.push(p); } });
@@ -1316,7 +1317,7 @@
         dot.setAttribute('aria-expanded', 'false');
         dot.addEventListener('click', function (e) {
           e.stopPropagation();
-          stopLooks();
+          holdLooks();
           var on = !spot.classList.contains('on');
           closeSpots(spot);
           // La tarjetita se abre hacia donde hay sitio.
@@ -1331,7 +1332,7 @@
       if (LOOKS.length > 1) {
         [['‹', -1, 'Anterior'], ['›', 1, 'Siguiente']].forEach(function (a) {
           var b = el('button', 'look-nav ' + (a[1] < 0 ? 'prev' : 'next'), a[0]); b.type = 'button'; b.setAttribute('aria-label', a[2]);
-          b.addEventListener('click', function (e) { e.stopPropagation(); stopLooks(); goLook(lk.i + a[1]); });
+          b.addEventListener('click', function (e) { e.stopPropagation(); holdLooks(); goLook(lk.i + a[1], true); });
           stage.appendChild(b);
         });
       }
@@ -1341,7 +1342,7 @@
         cta = el('button', 'look-cta'); cta.type = 'button';
         cta.appendChild(el('span', null, lookCtaText(L, pieces)));
         cta.appendChild(el('span', null, '→'));
-        cta.addEventListener('click', function (e) { e.stopPropagation(); stopLooks(); lookAction(L, pieces); });
+        cta.addEventListener('click', function (e) { e.stopPropagation(); holdLooks(); lookAction(L, pieces); });
       }
       fig.appendChild(stage);
       if (cta) fig.appendChild(cta);   // la pleca va debajo de la foto, no encima
@@ -1354,7 +1355,7 @@
           var r = el('li', inStock(p) ? null : 'out');
           r.appendChild(el('span', 'n', pad(i + 1)));
           var nm = el('button', 'nm', p.name); nm.type = 'button';
-          nm.addEventListener('click', function () { stopLooks(); openFicha(p); });
+          nm.addEventListener('click', function () { holdLooks(); openFicha(p); });
           r.appendChild(nm);
           r.appendChild(el('span', 'pr', inStock(p) ? money(p.price) : 'Agotado'));
           ol.appendChild(r);
@@ -1365,7 +1366,7 @@
       } else side.appendChild(el('p', 'look-text', 'Cestas, velas y cositas para la casa. Toque para ver lo que tenemos.'));
       if (can) {
         var go = el('button', 'look-go', lookCtaText(L, pieces)); go.type = 'button';
-        go.addEventListener('click', function () { stopLooks(); lookAction(L, pieces); });
+        go.addEventListener('click', function () { holdLooks(); lookAction(L, pieces); });
         side.appendChild(go);
       }
       fig.appendChild(side);
@@ -1376,56 +1377,61 @@
     setTimeout(playActiveVideo, 0);
     box.onscroll = function () {
       var k = box.children;
-      if (k.length < 2) return;
+      if (k.length < 2 || Date.now() < lk.busy) return;      // se está moviendo sola
+      if (Date.now() - lk.touch < 3000) showBars();
       var step = k[1].offsetLeft - k[0].offsetLeft;
       var i = Math.round(box.scrollLeft / Math.max(1, step));
       if (i !== lk.i) { lk.i = i; drawBars(); playActiveVideo(); }
     };
     if (!box._stopper) {
       box._stopper = true;
-      // Tocar el carrusel lo detiene; después se pasa con el dedo o con las flechas.
-      ['pointerdown', 'touchstart', 'wheel'].forEach(function (ev) { box.addEventListener(ev, stopLooks, { passive: true }); });
+      // Al tocarlo espera un rato, para que el cliente la mire; después sigue pasando solo.
+      ['pointerdown', 'touchstart', 'touchend', 'wheel'].forEach(function (ev) {
+        box.addEventListener(ev, function () { lk.busy = 0; lk.touch = Date.now(); holdLooks(); }, { passive: true });
+      });
       // Con el ratón también se puede arrastrar a los lados.
       var mx = null;
       box.addEventListener('pointerdown', function (e) { mx = e.pointerType === 'mouse' ? e.clientX : null; });
       box.addEventListener('pointerup', function (e) {
         if (mx == null) return;
         var dx = e.clientX - mx; mx = null;
-        if (Math.abs(dx) > 40) goLook(lk.i + (dx < 0 ? 1 : -1));
+        if (Math.abs(dx) > 40) goLook(lk.i + (dx < 0 ? 1 : -1), true);
       });
     }
   }
+  // Rayitas de arriba: cuántas fotos hay y en cuál va. Solo se ven un momento cuando el cliente la pasa a mano.
   function drawBars() {
     var bars = $('looksBars');
     bars.textContent = '';
     bars.hidden = LOOKS.length < 2;
     if (LOOKS.length < 2) return;
-    bars.style.setProperty('--look-ms', LOOK_MS + 'ms');
-    for (var k = 0; k < LOOKS.length; k++) {
-      var b = el('i', k < lk.i ? 'done' : k === lk.i ? 'on' : null);
-      b.appendChild(el('b'));
-      bars.appendChild(b);
-    }
-    bars.classList.toggle('stopped', lk.stopped);
+    for (var k = 0; k < LOOKS.length; k++) bars.appendChild(el('i', k === lk.i ? 'on' : null));
   }
-  function goLook(i) {
+  function showBars() {
+    $('looksBars').classList.add('show');
+    clearTimeout(lk.hide);
+    lk.hide = setTimeout(function () { $('looksBars').classList.remove('show'); }, 2200);
+  }
+  function goLook(i, byHand) {
     var box = $('looksList'), n = box.children.length;
     if (!n) return;
     lk.i = (i + n) % n;
-    box.scrollTo({ left: box.children[lk.i].offsetLeft, behavior: 'smooth' });
+    lk.busy = Date.now() + 1200;
+    box.scrollTo({ left: box.children[lk.i].offsetLeft, behavior: CALM.matches ? 'auto' : 'smooth' });
     drawBars();
+    if (byHand) showBars();
     playActiveVideo();
   }
-  function stopTimer() { if (lk.timer) { clearInterval(lk.timer); lk.timer = null; } }
-  function stopLooks() { if (lk.stopped) return; lk.stopped = true; stopTimer(); drawBars(); }
-  function playLooks() {
-    if (lk.stopped || lk.timer || LOOKS.length < 2) return;
-    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduce) { lk.stopped = true; drawBars(); return; }
-    lk.timer = setInterval(function () {
-      if (document.hidden || panelUI || cartUI || $('looks').hidden || document.querySelector('.spot.on')) return;
-      goLook(lk.i + 1);
-    }, LOOK_MS);
+  function stopTimer() { if (lk.timer) { clearTimeout(lk.timer); lk.timer = null; } }
+  function holdLooks() { stopTimer(); playLooks(LOOK_HOLD); }
+  function playLooks(wait) {
+    if (lk.timer || LOOKS.length < 2) return;
+    lk.timer = setTimeout(function () {
+      lk.timer = null;
+      if ($('looks').hidden) return;
+      if (!(document.hidden || panelUI || cartUI || document.querySelector('.spot.on'))) goLook(lk.i + 1);
+      playLooks();
+    }, wait || LOOK_MS);
   }
 
   // «Armar esta mesa»: todas las piezas de la foto, con cuántas quiere de cada una.
