@@ -995,3 +995,18 @@ button.to-top { background: var(--pizarra, #4A5058); }
 @keyframes cta-float { 0%, 100% { transform: translate(-50%, -50%); } 50% { transform: translate(-50%, calc(-50% - 7px)); } }
 @keyframes cta-wave { 0%, 35% { opacity: 0; transform: scale(1); } 40% { opacity: 0.9; } 80%, 100% { opacity: 0; transform: scale(1.22, 1.7); } }
 @media (prefers-reduced-motion: reduce) { .look-cta, .look-cta::after { animation: none; } }
+
+/* v60 · Mariposa 3D que bate las alas (video de VideoProEdit, fondo carbón #1E2023).
+   Solo con la barra carbón; con «reducir movimiento» se queda el dibujo de siempre.
+   El video es el logo × 1,31 (deja aire alrededor); el margen negativo lo compensa. */
+.brand-mark { display: none; }
+:root[data-palette="hielo"] .brand-mark { display: block; flex: none; width: 68px; height: 51px; margin: -6px -8px; pointer-events: none; }
+:root[data-palette="hielo"] .brand svg { display: none; }
+@media (max-width: 345px) { :root[data-palette="hielo"] .brand-mark { width: 52px; height: 39px; margin: -4.5px -6px; } }
+@media (min-width: 900px) { :root[data-palette="hielo"] .brand-mark { width: 73px; height: 55px; margin: -6.5px -8.5px; } }
+:root[data-palette="hielo"].is-float .brand-mark { width: 45px; height: 34px; margin: -4px -5.5px; }
+@media (min-width: 900px) { :root[data-palette="hielo"].is-float .brand-mark { width: 60px; height: 46px; margin: -5.5px -7px; } }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-palette="hielo"] .brand-mark { display: none; }
+  :root[data-palette="hielo"] .brand svg { display: block; }
+}
