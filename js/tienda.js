@@ -803,8 +803,8 @@
     tile.style.aspectRatio = ratioFor(p);
     tile.setAttribute('aria-label', p.name + ', ' + money(p.price) + '. Ver detalles');
     if (pics.length) {
-      var img = el('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = pics[0];
-      img.addEventListener('error', function () { img.remove(); tile.appendChild(el('span', 'code', p.code)); });
+      var img = el('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+      setSmall(img, pics[0], function () { img.remove(); tile.appendChild(el('span', 'code', p.code)); });
       tile.appendChild(img);
     } else tile.appendChild(el('span', 'code', p.code));
     if (isNew(p)) tile.appendChild(el('span', 'badge badge-new', 'Nuevo'));
@@ -945,6 +945,14 @@
   function photosOf(p) {
     var all = [p.photo].concat(p.photos || []).filter(okPhoto);
     return all.filter(function (u, i) { return all.indexOf(u) === i; });
+  }
+  // En la lista va la foto ligera (productos/m/X.webp). Si no existe, la grande; si tampoco, fail().
+  function setSmall(img, u, fail) {
+    var m = /^(.*\/productos\/)([^\/]+)\.jpg$/i.exec(u), small = m ? m[1] + 'm/' + m[2] + '.webp' : '';
+    img.addEventListener('error', function () {
+      if (small) { small = ''; img.src = u; } else if (fail) fail();
+    });
+    img.src = small || u;
   }
   var vw = { pics: [], i: 0, x0: null };
   function viewerShow(i) {
@@ -1173,7 +1181,7 @@
     var c = el('div', 'spot-card');
     var th = el('div', 'spot-th');
     var pic = photosOf(p)[0];
-    if (pic) { var im = el('img'); im.alt = ''; im.loading = 'lazy'; im.src = pic; th.appendChild(im); }
+    if (pic) { var im = el('img'); im.alt = ''; im.loading = 'lazy'; setSmall(im, pic); th.appendChild(im); }
     c.appendChild(th);
     var info = el('div', 'spot-info');
     info.appendChild(el('p', 'spot-name', p.name));

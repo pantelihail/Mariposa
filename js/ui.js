@@ -328,5 +328,9 @@
   UI.registerSW = function () {
     if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
     navigator.serviceWorker.register('sw.js').catch(function () {});
+    // Este teléfono usa el panel o las ventas: que guarde también esas páginas para abrir sin internet.
+    function ask(w) { if (w) w.postMessage('panel'); }
+    navigator.serviceWorker.ready.then(function (reg) { ask(reg.active); });
+    navigator.serviceWorker.addEventListener('controllerchange', function () { ask(navigator.serviceWorker.controller); });
   };
 })(window);
